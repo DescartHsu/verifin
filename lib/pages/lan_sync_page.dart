@@ -92,7 +92,7 @@ class _LanSyncPageState extends State<LanSyncPage> {
     try {
       final invite = Invitation.parse(raw);
       final book = controller.activeBook;
-      final yes = await showConfirmDialog(
+      final yes = await showVeriConfirmDialog(
         context,
         title: l.lanAuthorize,
         message: l.lanConsent(book.name, invite.name),
@@ -156,7 +156,7 @@ class _LanSyncPageState extends State<LanSyncPage> {
                           TextButton(
                             onPressed: () async {
                               final c = VeriFinScope.of(context);
-                              if (await showConfirmDialog(
+                              if (await showVeriConfirmDialog(
                                     context,
                                     title: l.lanAuthorize,
                                     message: l.lanConsent(
@@ -226,7 +226,7 @@ class _LanSyncPageState extends State<LanSyncPage> {
                                 onPressed: session.status == LanStatus.working
                                     ? null
                                     : () async {
-                                        if (await showConfirmDialog(
+                                        if (await showVeriConfirmDialog(
                                           context,
                                           title: l.lanForget,
                                           message: l.lanForgetHint,
@@ -365,7 +365,7 @@ class _ComputerSyncState extends State<_ComputerSync> {
                       onPressed: d.applying
                           ? null
                           : () async {
-                              if (await showConfirmDialog(
+                              if (await showVeriConfirmDialog(
                                     context,
                                     title: l.lanForget,
                                     message:

@@ -29,7 +29,7 @@
 - **首页**：走势卡（Spending trend / Net / Income / Days tracked / Daily average）、预算卡（Jul budget / Remaining / Budget …）、日历卡（Calendar，周表头 Mon–Sun）、最近交易、空态文案；图表点按气泡的日期应为「Jul 5」样式（中文为「7月5日」）。
 - **资产**：资产卡（Net worth / Assets / Liabilities）、分区标题（账户类型 Online payment / Cash…）、资产操作菜单、添加账户表单（含校验错误 Account name is required）、账户详情（Balance trend / Statement day / Due day / 还款提醒条）、隐藏账户页、分组管理页、账户报告页。
 - **看板**：顶部「日常 / 月统计 / 年统计」三个 Tab 与各自面板和空态（近 7 日统计、资产汇总、本月收支、预算执行、分类统计（前5 / 全部）、分类 · 标签排行、日趋势、本年收支、收支统计、收支热力）；面板管理页（开关、排序、恢复默认弹窗）。
-- **我的**：宫格入口、账本 / 分类 / 标签管理（含各删除确认弹窗与轻提示）、周期记账、个人信息编辑、设置页、鸣谢页、数据管理页全链路（导出 / 导入 / CSV / 本地备份 / 加密 / WebDAV / 初始化双重确认 / 检查更新的弹窗与轻提示）。
+- **我的**：宫格入口、账本 / 分类 / 标签管理（含各删除确认弹窗与轻提示）、周期记账、个人信息编辑、设置页、鸣谢页、数据管理中枢与「本地备份 / 云备份 / 备份设置」子页全链路（导出 / 导入 / CSV / 本地备份 / 加密 / WebDAV / 初始化双重确认 / 检查更新的弹窗与轻提示）、设置页「更多」的软件日志入口。
 
 ## 三、记账链路（英文模式，5 分钟）
 
@@ -42,7 +42,7 @@
 
 这些是**无界面上下文**的文案，专门写了按语言偏好解析的通道，需重点验证：
 
-1. **桌面小组件**：语言切到 English 后（语言偏好变化会触发一次投影推送），组件正文的指标行应变为 "Today's spending"（中文为「今日支出」），系统选择器里的模板名也应变成 Quick entry / Budget progress / Cash flow trend / Net worth。桌面文案来自原生 `strings.xml`，由投影推送携带的应用语言解析，不跟随系统语言。
+1. **桌面小组件**：语言切到 English 后（语言偏好变化会触发一次投影推送），组件正文的指标行应随所选指标变为 Spent today / Spent this week / Spent this month / Last 7 days / Last 30 days / Last 90 days / Budget remaining / Budget used / Net worth / Total assets / Total liabilities（中文为「今日支出」「本周支出」「本月支出」「近 7 日支出」「近 30 日支出」「近 90 日支出」「剩余预算」「已用预算」「净资产」「总资产」「总负债」）；系统选择器里的模板名应变成 Quick entry / Budget progress / Cash flow trend / Net worth。配置页的指标选项使用短文案 Today / This week / This month / Last 7 days / Last 30 days / Last 90 days / Remaining budget / Budget used / Net worth / Total assets / Total liabilities（中文「今日」「本周」「本月」「近 7 日」「近 30 日」「近 90 日」「剩余预算」「已用预算」「净资产」「总资产」「总负债」），同样跟随应用语言。桌面文案来自原生 `strings.xml`，由投影推送携带的应用语言解析，不跟随系统语言。
 2. **记账提醒通知**：English 下设置每日提醒，到点后通知标题 / 内容应为英文（Daily reminder / Don't forget to record today's spending!）。
 3. **生物解锁系统弹窗**：English 下触发生物解锁，系统弹窗的标题、取消按钮等应为英文（中文模式下应全中文，无中英混杂）。
 4. **首启动播种**：卸载重装（或初始化数据），系统语言为英文时完成引导 → 默认账本应为 "Daily Ledger"、分类为 Dining / Transport…；系统语言中文时应为「日常账本 / 餐饮…」。

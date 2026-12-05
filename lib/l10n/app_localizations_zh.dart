@@ -156,6 +156,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonDelete => '删除';
 
   @override
+  String get commonExpand => '展开';
+
+  @override
+  String get commonCollapse => '收起';
+
+  @override
   String get commonBack => '返回';
 
   @override
@@ -1287,6 +1293,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountReportTitle => '账户报告';
 
   @override
+  String get accountReportOpeningBalance => '期初余额';
+
+  @override
+  String get accountReportClosingBalance => '期末余额';
+
+  @override
+  String get accountReportNetChange => '净变化';
+
+  @override
+  String get accountReportNoEntriesInPeriod => '该时间段没有交易';
+
+  @override
+  String get accountReportNoMatchDesc => '换一个分类或标签再试。';
+
+  @override
+  String get accountReportFlowChartTitle => '收支对比';
+
+  @override
+  String get accountReportCategoryTitle => '支出构成';
+
+  @override
+  String get viewMore => '查看更多';
+
+  @override
   String get thisMonth => '本月';
 
   @override
@@ -1307,6 +1337,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get attachFromGallery => '从相册选择';
+
+  @override
+  String get attachFromGalleryHint => '可一次选择多张';
+
+  @override
+  String get attachAdding => '正在添加图片…';
+
+  @override
+  String attachAddingProgress(int done, int total) {
+    return '正在添加图片 $done/$total';
+  }
+
+  @override
+  String attachBatchPartial(int added, int failed) {
+    return '已添加 $added 张，$failed 张无法读取';
+  }
+
+  @override
+  String get attachBatchAllFailed => '所选图片无法读取，请换一批试试';
+
+  @override
+  String get attachPickFailed => '添加图片失败，请重试';
 
   @override
   String get attachTitle => '图片附件';
@@ -1467,6 +1519,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sortAmountAsc => '金额升序';
 
   @override
+  String get sortGroupingByDate => '按日期分组';
+
+  @override
+  String get sortGroupingNone => '不分组';
+
+  @override
+  String get sortAndGroupingTitle => '排序与分组';
+
+  @override
   String selectedCount(int count) {
     return '已选 $count 项';
   }
@@ -1502,9 +1563,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get filterTimeTitle => '筛选时间';
-
-  @override
-  String get sortTitle => '排序方式';
 
   @override
   String get filterAccountTitle => '筛选账户';
@@ -2355,6 +2413,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get addSuishoujiCategories => '添加随手记收支分类';
+
+  @override
+  String get suishoujiDaily => '日常账本（餐饮、交通、购物）';
+
+  @override
+  String get suishoujiClassic => '经典账本（食品酒水、行车交通、衣服饰品）';
+
+  @override
+  String get suishoujiCategoriesAdded => '随手记分类已就绪';
+
+  @override
   String get categoryMgmtSubtitle => '支持多级分类，用于记账和统计';
 
   @override
@@ -2710,7 +2780,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themePickerTitle => '选择主题模式';
 
   @override
-  String get dataMgmtSubtitle => '备份与恢复本地数据';
+  String get dataMgmtSubtitle => '备份、导入与重置';
 
   @override
   String get exportData => '导出为文件';
@@ -2725,13 +2795,39 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restoreFromFile => '选择备份文件导入';
 
   @override
-  String get importFromSheets => '导入账单';
+  String get dataSectionImportExport => '导入与导出';
+
+  @override
+  String get dataSectionBackupRestore => '备份与恢复';
 
   @override
   String get dataSectionLocalBackup => '本地备份';
 
   @override
-  String get dataSectionMaintenance => '应用维护';
+  String get dataSectionReset => '重置';
+
+  @override
+  String get cloudBackupTitle => '云备份';
+
+  @override
+  String get cloudBackupWebdavSection => 'WebDAV';
+
+  @override
+  String get cloudBackupWebdavHint =>
+      '支持 WebDAV（群晖、坚果云、Nextcloud 等）。备份统一保存在地址下的 VeriFin 文件夹，配置后可手动上传，也可让自动备份一并上传。';
+
+  @override
+  String get backupSettingsTitle => '备份设置';
+
+  @override
+  String get backupSettingsSubtitle => '自动备份与加密';
+
+  @override
+  String get backupDestinationNeeded => '需设置目的地';
+
+  @override
+  String get backupDestinationMissingHint =>
+      '自动备份还没有目的地：请先在「本地备份」选择备份目录，或在「云备份」开启自动上传。';
 
   @override
   String get downloadCsvTemplate => '下载 CSV 模板';
@@ -2912,9 +3008,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noEncryptHint => '后续备份不加密';
 
   @override
-  String get webdavSection => 'WebDAV 云备份';
-
-  @override
   String get webdavServer => 'WebDAV 服务器';
 
   @override
@@ -2937,6 +3030,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get autoUploadWebdav => '自动上传到 WebDAV';
+
+  @override
+  String get autoUploadWebdavHint => '自动备份触发时一并上传到 WebDAV';
 
   @override
   String get clearWebdav => '清除 WebDAV 配置';
@@ -3038,7 +3134,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clearLabel => '清除';
 
   @override
-  String get webdavUrlLabel => '服务器目录地址';
+  String get webdavUrlLabel => '服务器地址';
+
+  @override
+  String get webdavAppFolderNote => '备份会保存在该地址下的 VeriFin 文件夹中。';
 
   @override
   String get webdavUserLabel => '账号';
@@ -3062,6 +3161,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fillServerUrl => '请填写服务器地址';
+
+  @override
+  String get webdavTestBeforeSave => '保存前请先测试连接';
 
   @override
   String get webdavSaved => '已保存 WebDAV 配置';
@@ -3346,28 +3448,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiDetectCapabilities => '检测能力';
 
   @override
-  String get aiDetectingCapabilities => '正在检测连接、流式输出与 Tool Calls…';
+  String get aiDetectingCapabilities => '正在检测连接、流式输出、Tool Calls 与图片识别…';
 
   @override
-  String get aiConnectionReady => '连接正常';
+  String get aiCapabilityResultsTitle => '能力检测结果';
 
   @override
-  String get aiStreamingReady => '流式输出正常';
+  String get aiCapabilityConnectionLabel => '连接';
 
   @override
-  String get aiNativeToolsSupported => '原生 Tool Calls：支持';
+  String get aiCapabilityStreamingLabel => '流式输出';
 
   @override
-  String get aiNativeToolsUnsupported => '原生 Tool Calls：不支持，将使用兼容模式';
+  String get aiCapabilityToolCallsLabel => '原生 Tool Calls';
 
   @override
-  String get aiActualProtocolNative => '实际协议：原生 Tool Calls';
+  String get aiCapabilityProtocolLabel => '实际协议';
 
   @override
-  String get aiActualProtocolPrompt => '实际协议：兼容模式';
+  String get aiCapabilityOk => '正常';
 
   @override
-  String get aiActualProtocolAuto => '实际协议：自动检测';
+  String get aiCapabilitySupported => '支持';
+
+  @override
+  String get aiCapabilityUnsupported => '不支持';
+
+  @override
+  String get aiCapabilityProtocolNative => '原生 Tool Calls';
+
+  @override
+  String get aiCapabilityProtocolPrompt => '兼容模式';
+
+  @override
+  String get aiCapabilityProtocolAuto => '自动检测';
+
+  @override
+  String get aiVisionLabel => '图片识别';
+
+  @override
+  String get aiVisionStatusUnknownChecked => '未确认';
+
+  @override
+  String get aiVisionStatusSupported => '支持';
+
+  @override
+  String get aiVisionStatusUnsupported => '不支持';
 
   @override
   String get aiStepRunning => '调用中';
@@ -3489,10 +3615,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiRetryAnswer => '重新回答';
 
   @override
-  String get aiPrivacyNotice =>
-      'AI 功能会把你输入的文字，以及回答问题所需的只读账目查询摘要发送到你配置的第三方服务；配置和完整账目仍只存本机。';
-
-  @override
   String get aiEntryTitle => 'AI 记账';
 
   @override
@@ -3527,7 +3649,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiEntryNoAmount => '未能识别金额，请在描述中说明金额，例如「打车 32」';
 
   @override
-  String get aiWarningCategoryUnmatched => '分类未匹配，已用默认分类，请确认';
+  String get aiWarningCategoryUnmatched => '分类未识别，请在记账页确认';
 
   @override
   String get aiWarningAccountUnmatched => '账户未匹配，已置为无账户，请确认';
@@ -3536,22 +3658,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiWarningCurrencyUnmatched => '币种未识别，已回退到账户币种或本位币，请确认';
 
   @override
-  String get screenshotEntryButton => '截图识账';
-
-  @override
-  String get screenshotEntryUnsupported => '当前设备不支持图片文字识别';
-
-  @override
-  String get screenshotEntryNoText => '没有从图片里识别到文字，请换一张更清晰的截图';
+  String get screenshotEntryButton => '图片识账';
 
   @override
   String get captureEntryRecognizing => '正在识别账单内容…';
+
+  @override
+  String get visionEntryUnsupported => '当前模型不支持图片输入，请在 AI 设置中更换支持视觉的模型';
+
+  @override
+  String get visionEntryNoResult => 'AI 未返回可识别的结果，请换一张更清晰的账单截图';
+
+  @override
+  String get visionEntryImageInvalid => '无法读取这张图片，请换一张';
+
+  @override
+  String get visionEntryImageTooLarge => '图片过大，请换一张或重新选择';
 
   @override
   String get captureEntryNoTransaction => '没有识别到交易，请确认内容是账单截图或账单文本';
 
   @override
   String get captureEntryFailedTitle => '识别失败';
+
+  @override
+  String get captureEntryFailedMessage => '识别没有完成，请稍后重试。详情已写入软件日志。';
 
   @override
   String get uploadingWebdav => '正在上传到 WebDAV...';
@@ -3570,6 +3701,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String readFailed(String error) {
     return '读取失败：$error';
   }
+
+  @override
+  String get webdavLoadingBackups => '正在读取 WebDAV 备份…';
 
   @override
   String get noWebdavBackups => 'WebDAV 上没有找到备份文件';
@@ -3672,6 +3806,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importPreviewTitle => '导入预览';
+
+  @override
+  String importDuplicatesTitle(int count) {
+    return '检测到 $count 笔疑似已导入';
+  }
+
+  @override
+  String get importDuplicatesHint =>
+      '这些交易与现有账目在日期、金额、账户、分类和备注上完全一致，已默认排除；如果确认是新消费，可点右侧「全部包含」。';
+
+  @override
+  String get importDuplicatesIncludeAll => '全部包含';
 
   @override
   String importPreviewTargetBook(String book) {
@@ -4021,6 +4167,66 @@ class AppLocalizationsZh extends AppLocalizations {
   String get widgetPreview => '预览';
 
   @override
+  String get widgetConfigCancelHint => '取消不会添加组件，也不会保存修改';
+
+  @override
+  String get widgetReloadBooks => '重新读取账本';
+
+  @override
+  String get widgetBackgroundImage => '背景图片';
+
+  @override
+  String get widgetBackgroundImageNone => '未选择';
+
+  @override
+  String get widgetBackgroundImageSet => '已选择';
+
+  @override
+  String get widgetBackgroundImageClear => '移除背景图';
+
+  @override
+  String get widgetOpacity => '不透明度';
+
+  @override
+  String get widgetHideAmounts => '隐藏金额';
+
+  @override
+  String get widgetHideAmountsDesc => '桌面用 •••• 代替金额，并隐藏图表';
+
+  @override
+  String get widgetStatsRange => '统计范围';
+
+  @override
+  String get widgetToday => '今日';
+
+  @override
+  String get widgetTrend7 => '近 7 日';
+
+  @override
+  String get widgetTrend30 => '近 30 日';
+
+  @override
+  String get widgetTrend90 => '近 90 日';
+
+  @override
+  String get widgetDisplayMetric => '显示内容';
+
+  @override
+  String get widgetNetWorth => '净资产';
+
+  @override
+  String get widgetTotalAssets => '总资产';
+
+  @override
+  String get widgetTotalLiabilities => '总负债';
+
+  @override
+  String get widgetBudgetRemaining => '剩余预算';
+
+  @override
+  String get widgetBudgetUsed => '已用预算';
+
+  @override
   String get reminderNotifBody => '别忘了记录今天的收支～';
 
   @override
@@ -4038,6 +4244,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get reminderTestFailed => '测试通知发送失败，请检查通知权限和系统后台限制后重试。';
+
+  @override
+  String get reminderScheduleFailed =>
+      '提醒设置已保存，但系统没有接受通知排程。请检查通知与精确闹钟权限，或先用「发送测试通知」确认。';
 
   @override
   String get cropAdjustHint => '调整图片位置';
@@ -4086,11 +4296,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appLogClearConfirm => '确定要清空全部日志吗？';
-
-  @override
-  String appLogCount(int count) {
-    return '共 $count 条记录';
-  }
 
   @override
   String get cleartextWarnTitle => '明文传输风险';

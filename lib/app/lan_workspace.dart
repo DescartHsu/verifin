@@ -42,9 +42,83 @@ bool _bookKey(String key, String book) =>
 bool _bookRow(String table, lan.Json row, String book) =>
     row[table == 'ledgerBooks' ? 'id' : 'bookId'] == book;
 
+// Keep both field order and number representation stable: old LAN clients
+// derive edit revisions and workspace digests from the encoded JSON.
+lan.Json _lanRecord(
+  String table,
+  Map<String, Object?> row,
+  Map<String, String> books,
+  Map<String, String> accounts,
+) {
+  final code = row['currencyCode'] as String;
+  final src = accounts[row['accountId']] ?? code;
+  final base = books[row['bookId']] ?? code;
+  final currencies = {
+    'initialBalance': code,
+    'creditLimit': code,
+    'amount': code,
+    'accountAmount': src,
+    'toAccountAmount': accounts[row['toAccountId']] ?? code,
+    'fee': src,
+    'baseAmount': base,
+    'refundedBaseAmount': base,
+  };
+  final record = <String, dynamic>{};
+  for (final field in row.entries) {
+    final key = field.key;
+    final value = field.value;
+    final currency = currencies[key];
+    if (currency != null && value is int) {
+      record[key] = majorUnitsFromMinor(value, currency);
+    } else if (table == 'entries' && key == 'occurredDate') {
+      final day = DateTime.parse(value as String);
+      record['occurredAt'] = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        0,
+        0,
+        row['occurredTime'] as int,
+      ).toIso8601String();
+    } else if (table == 'entries' && key == 'settledDate') {
+      record['settledAt'] = DateTime.parse(value as String).toIso8601String();
+    } else if (table == 'recurringRules' &&
+        (key == 'startDate' || key == 'nextRunDate')) {
+      record[key] = DateTime.parse(value as String).toIso8601String();
+    } else if (key != 'occurredTime') {
+      record[key] = value;
+    }
+  }
+  return record;
+}
+
 extension LanWorkspace on VeriFinController {
-  lan.Json workspaceFor(String book, {bool allBooks = false}) {
+  lan.Json _lanData() {
     final data = _backupData();
+    final books = {for (final b in _ledgerBooks) b.id: b.baseCurrencyCode};
+    final accounts = {for (final a in _accounts) a.id: a.currencyCode};
+    for (final table in ['accounts', 'entries', 'recurringRules']) {
+      data[table] = [
+        for (final row in (data[table] as List).cast<lan.Json>())
+          _lanRecord(table, row, books, accounts),
+      ];
+    }
+    for (final table in ['monthlyBudgets', 'categoryBudgets', 'dailyBudgets']) {
+      data[table] = (data[table] as Map<String, int>).map(
+        (k, v) => MapEntry(
+          k,
+          majorUnitsFromMinor(
+            v,
+            books[_budgetIdForScopeKey(k, books.keys)] ?? defaultCurrencyCode,
+          ),
+        ),
+      );
+    }
+    return data;
+  }
+
+  lan.Json workspaceFor(String book, {bool allBooks = false}) {
+    final data = _lanData();
     final records = <String, dynamic>{};
     for (final table in _lanTables) {
       final rows = (data[table] as List).cast<lan.Json>().where(
@@ -109,8 +183,8 @@ extension LanWorkspace on VeriFinController {
         lan.digest(workspaceFor(book, allBooks: allBooks)) != expected) {
       throw StateError('Workspace changed');
     }
-    final document = jsonDecode(exportDataJson()) as lan.Json,
-        data = document['data'] as lan.Json;
+    final data = _lanData();
+    final document = {'app': 'verifin', 'version': 4, 'data': data};
     final grouped = <String, lan.Json>{};
     for (final entry in records.entries) {
       final sep = entry.key.indexOf('/');

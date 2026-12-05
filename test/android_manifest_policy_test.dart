@@ -25,13 +25,27 @@ void main() {
     );
   });
 
-  test('桌面只注册固定模板 Provider，并统一接入 home_widget 配置 Activity', () {
+  test('图片选择走系统选择器，不申请相册/外部存储读取权限', () {
+    final manifest = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
+
+    expect(manifest, isNot(contains('READ_MEDIA_IMAGES')));
+    expect(manifest, isNot(contains('READ_EXTERNAL_STORAGE')));
+    // Android 9 及以下导出到下载目录仍需要写权限，保留并限制 maxSdkVersion。
+    expect(manifest, contains('WRITE_EXTERNAL_STORAGE'));
+    expect(manifest, contains('android:maxSdkVersion="28"'));
+  });
+
+  test('桌面只注册固定模板 Provider，并接入自己的配置 Activity 与刷新 Receiver', () {
     final manifest = File(
       'android/app/src/main/AndroidManifest.xml',
     ).readAsStringSync();
 
     expect(manifest, contains('android:name=".WidgetConfigurationActivity"'));
-    expect(manifest, contains('HomeWidgetScheduledUpdateReceiver'));
+    expect(manifest, contains('.widget.WidgetUpdateReceiver'));
+    expect(manifest, contains('android.intent.action.CONFIGURATION_CHANGED'));
+    expect(manifest, isNot(contains('HomeWidgetScheduledUpdateReceiver')));
     expect(manifest, contains('android:name=".QuickEntryWidgetProvider"'));
     expect(manifest, contains('android:name=".BudgetWidgetProvider"'));
     expect(manifest, contains('android:name=".NetWorthWidgetProvider"'));

@@ -6,6 +6,7 @@ import '../app/common_widgets.dart';
 import '../app/currency_math.dart';
 import '../app/ledger_math.dart';
 import '../app/models.dart';
+import '../app/money.dart';
 import '../app/report_analysis.dart';
 import '../app/root_navigation.dart';
 import '../app/series_math.dart';
@@ -15,6 +16,7 @@ import 'budget_pages.dart';
 import 'currency_rates_page.dart';
 import 'panel_settings_page.dart';
 import 'sheets.dart';
+import 'report_widgets.dart';
 import 'transactions_pages.dart';
 import '../l10n/app_localizations.dart';
 
@@ -120,10 +122,18 @@ class _ReportsPageState extends State<ReportsPage> {
             snapshots: categoryBudgetSnapshots,
           );
         case 'category_stats':
-          return _CategoryStatsPanel(window: monthWindow);
+          return CategoryCompositionCard(
+            entries: entriesInWindow(entries, monthWindow),
+            title: l10n.panelCategoryStatsLabel,
+            periodKey: '${monthWindow.start}|${monthWindow.end}',
+          );
         case 'ranking':
           return _RankingPanel(
             window: _tab == ReportPeriodTab.yearly ? yearWindow : monthWindow,
+            // 下钻的交易列表要沿用这里的统计期间，不能退回「全部历史」。
+            period: _tab == ReportPeriodTab.yearly
+                ? TransactionTimeFilter.year
+                : TransactionTimeFilter.month,
           );
         case 'year_trend':
           return _YearTrendPanel(
@@ -146,11 +156,11 @@ class _ReportsPageState extends State<ReportsPage> {
             trendWindow,
             EntryType.expense,
           );
-          final trendExpense = trendValues.fold<double>(
+          final trendExpense = trendValues.fold<int>(
             0,
             (sum, value) => sum + value,
           );
-          final trendMax = trendValues.fold<double>(
+          final trendMax = trendValues.fold<int>(
             0,
             (max, value) => value > max ? value : max,
           );
@@ -174,7 +184,9 @@ class _ReportsPageState extends State<ReportsPage> {
                     height: 138,
                     child: InteractiveTrendChart(
                       color: veriSemantic(context, veriExpense),
-                      values: trendValues,
+                      values: trendValues
+                          .map((value) => value.toDouble())
+                          .toList(growable: false),
                       xLabels: sparseLabelsForWindow(trendWindow),
                       yLabels: reportAxisLabels(trendMax),
                       labelColor: Theme.of(
@@ -386,8 +398,8 @@ class _AssetSummaryPanelState extends State<_AssetSummaryPanel> {
         .where((account) => account.includeInAssets && !account.hidden)
         .toList(growable: false);
     final valuation = controller.accountBalancesInBase(accounts: accounts);
-    final sign = _side == _AssetSide.positive ? 1.0 : -1.0;
-    final holdings = <({Account account, double amount})>[
+    final sign = _side == _AssetSide.positive ? 1 : -1;
+    final holdings = <({Account account, int amount})>[
       for (final account in accounts)
         if ((valuation.amountsByAccountId[account.id] ?? 0) * sign > 0)
           (
@@ -396,9 +408,7 @@ class _AssetSummaryPanelState extends State<_AssetSummaryPanel> {
             amount: valuation.amountsByAccountId[account.id] ?? 0,
           ),
     ]..sort((a, b) => b.amount.abs().compareTo(a.amount.abs()));
-    final total = normalizeAmount(
-      holdings.fold<double>(0, (sum, holding) => sum + holding.amount),
-    );
+    final total = holdings.fold<int>(0, (sum, holding) => sum + holding.amount);
 
     return VeriCard(
       child: Column(
@@ -469,8 +479,8 @@ class _AssetSummaryChart extends StatefulWidget {
     required this.onToggleMode,
   });
 
-  final List<({Account account, double amount})> holdings;
-  final double total;
+  final List<({Account account, int amount})> holdings;
+  final int total;
   final String baseCurrency;
   final bool showShare;
   final VoidCallback onToggleMode;
@@ -495,11 +505,11 @@ class _AssetSummaryChartState extends State<_AssetSummaryChart> {
     final limit = _showAll ? widget.holdings.length : 5;
     final visible = widget.holdings.take(limit).toList();
     final hidden = widget.holdings.skip(limit).toList();
-    final otherAmount = hidden.fold<double>(
+    final otherAmount = hidden.fold<int>(
       0,
       (sum, holding) => sum + holding.amount,
     );
-    final legend = <({String label, double amount, Color color})>[
+    final legend = <({String label, int amount, Color color})>[
       for (final item in visible.indexed)
         (
           label: item.$2.account.name,
@@ -516,7 +526,7 @@ class _AssetSummaryChartState extends State<_AssetSummaryChart> {
         VeriDonutSegment(
           label: item.label,
           // 环图分段按绝对值取长度，符号只体现在中心与图例的文本上。
-          value: item.amount.abs(),
+          value: item.amount.abs().toDouble(),
           color: item.color,
         ),
     ];
@@ -526,7 +536,9 @@ class _AssetSummaryChartState extends State<_AssetSummaryChart> {
     final total = widget.total;
     // 负资产侧 total 为负：占比按绝对值算，文本仍展示带符号的原值。
     final totalMagnitude = total.abs();
-    final shareDenominator = totalMagnitude == 0 ? 1.0 : totalMagnitude;
+    final shareDenominator = totalMagnitude == 0
+        ? 1.0
+        : totalMagnitude.toDouble();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -697,7 +709,7 @@ class _RecentDailyStatsPanelState extends State<_RecentDailyStatsPanel> {
     final expense = _type == EntryType.expense;
     final chartValues = expense ? expenseValues : incomeValues;
     final chartTotal = expense ? expenseTotal : incomeTotal;
-    final maxValue = chartValues.fold<double>(
+    final maxValue = chartValues.fold<int>(
       0,
       (max, value) => value > max ? value : max,
     );
@@ -752,7 +764,9 @@ class _RecentDailyStatsPanelState extends State<_RecentDailyStatsPanel> {
             SizedBox(
               height: 138,
               child: InteractiveBarChart(
-                values: chartValues,
+                values: chartValues
+                    .map((value) => value.toDouble())
+                    .toList(growable: false),
                 // 柱子颜色跟着口径走：支出语义红、收入语义青，方向不只靠标题。
                 color: expense
                     ? veriSemantic(context, veriExpense)
@@ -823,12 +837,12 @@ class _RecentDailyStatsPanelState extends State<_RecentDailyStatsPanel> {
   }
 }
 
-/// 面板内的合计：规整到最小货币单位，避免浮点残差。
-double _sumValues(List<double> values) =>
-    normalizeAmount(values.fold<double>(0, (sum, value) => sum + value));
+/// 面板内的合计（minor unit 整数）。
+int _sumValues(List<int> values) =>
+    values.fold<int>(0, (sum, value) => sum + value);
 
 /// 日均固定按 7 天折算（滚动 7 日与自然周两种窗口都对齐）。
-double _dailyAverage(double total) => normalizeAmount(total / 7);
+int _dailyAverage(int total) => roundMinorUnitsDivision(total, 7);
 
 String _weekdayLabel(AppLocalizations l10n, DateTime day) {
   switch (day.weekday) {
@@ -958,8 +972,8 @@ class _BudgetExecutionCard extends StatelessWidget {
     required this.snapshots,
   });
 
-  final double budget;
-  final double expense;
+  final int budget;
+  final int expense;
 
   /// 当期预算周期的键月（预算存储键）。角标据此展示所属周期。
   final DateTime keyMonth;
@@ -1122,331 +1136,19 @@ class _BudgetExecutionCard extends StatelessWidget {
 }
 
 /// 分类统计的展示范围：前 5 个分类 + 其他，或全部分类各自成段。
-enum _CategoryStatsRange { top5, all }
-
-const String _categoryStatsOtherKey = '__category_stats_other__';
-
-/// 一个分类环图分段。`key` 用聚合原始 key（分类 id）而不是显示对象，避免
-/// 「已删除分类」占位或分类排序变化后选中项指向别的分类。
-class _CategoryStatsSlice {
-  const _CategoryStatsSlice({
-    required this.key,
-    required this.label,
-    required this.amount,
-    required this.percent,
-    this.isOther = false,
-  });
-
-  final String key;
-  final String label;
-  final double amount;
-  final double percent;
-  final bool isOther;
-}
-
-List<_CategoryStatsSlice> _categoryStatsSlices({
-  required List<ReportCategoryStat> stats,
-  required double total,
-  required _CategoryStatsRange range,
-  required AppLocalizations l10n,
-}) {
-  if (total <= 0) {
-    return const <_CategoryStatsSlice>[];
-  }
-  _CategoryStatsSlice sliceOf(ReportCategoryStat stat) => _CategoryStatsSlice(
-    key: stat.categoryId,
-    label: stat.category.label,
-    amount: stat.amount,
-    percent: stat.amount / total,
-  );
-  if (range == _CategoryStatsRange.all || stats.length <= 5) {
-    return <_CategoryStatsSlice>[for (final stat in stats) sliceOf(stat)];
-  }
-  final otherAmount = stats
-      .skip(5)
-      .fold<double>(0, (sum, stat) => sum + stat.amount);
-  return <_CategoryStatsSlice>[
-    for (final stat in stats.take(5)) sliceOf(stat),
-    if (otherAmount > 0)
-      _CategoryStatsSlice(
-        key: _categoryStatsOtherKey,
-        label: l10n.othersLabel,
-        amount: otherAmount,
-        percent: otherAmount / total,
-        isOther: true,
-      ),
-  ];
-}
-
-/// 月统计的支出分类构成卡：默认前 5 个顶级分类 + 其他，右上角可切「前5 / 全部」。
-///
-/// 取数复用 `reportCategoryStats`：按顶级分类归总、使用已到账退款冲减后的净额，
-/// 不读取 `excludedFromBudget`——本卡与排行、月收支摘要同属「实际支出」口径，
-/// 预算执行卡才排除「不计入预算」的交易。
-class _CategoryStatsPanel extends StatefulWidget {
-  const _CategoryStatsPanel({required this.window});
-
-  final DateWindow window;
-
-  @override
-  State<_CategoryStatsPanel> createState() => _CategoryStatsPanelState();
-}
-
-class _CategoryStatsPanelState extends State<_CategoryStatsPanel> {
-  _CategoryStatsRange _range = _CategoryStatsRange.top5;
-  String? _selectedKey;
-
-  @override
-  void didUpdateWidget(covariant _CategoryStatsPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // 换月份后旧分类可能已不在结果里；清掉选中，避免中心显示上个月的选择。
-    if (oldWidget.window.start != widget.window.start ||
-        oldWidget.window.end != widget.window.end) {
-      _selectedKey = null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = VeriFinScope.of(context);
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final stats = reportCategoryStats(
-      entriesInWindow(controller.entries, widget.window),
-      controller.categories,
-      EntryType.expense,
-    ).where((stat) => stat.amount > 0).toList(growable: false);
-    final total = normalizeAmount(
-      stats.fold<double>(0, (sum, stat) => sum + stat.amount),
-    );
-    final canToggle = stats.length > 5;
-    final range = canToggle ? _range : _CategoryStatsRange.top5;
-    final slices = _categoryStatsSlices(
-      stats: stats,
-      total: total,
-      range: range,
-      l10n: l10n,
-    );
-    final rawSelectedIndex = _selectedKey == null
-        ? -1
-        : slices.indexWhere((slice) => slice.key == _selectedKey);
-    final selectedIndex = rawSelectedIndex >= 0 ? rawSelectedIndex : null;
-    final selected = selectedIndex == null ? null : slices[selectedIndex];
-    final palette = veriChartPalette(context);
-    final neutral = theme.colorScheme.onSurface.withValues(alpha: 0.45);
-    final segmentColors = <Color>[
-      for (var i = 0; i < slices.length; i++)
-        slices[i].isOther ? neutral : palette[i % palette.length],
-    ];
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.56);
-
-    return VeriCard(
-      key: const Key('category_stats_card'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SectionTitle(
-            title: l10n.panelCategoryStatsLabel,
-            trailingWidget: canToggle
-                ? VeriSegmentedControl<_CategoryStatsRange>(
-                    compact: true,
-                    values: const <_CategoryStatsRange>[
-                      _CategoryStatsRange.top5,
-                      _CategoryStatsRange.all,
-                    ],
-                    selected: range,
-                    semanticLabel: l10n.categoryStatsModeLabel,
-                    labelOf: (value) => value == _CategoryStatsRange.top5
-                        ? l10n.categoryStatsModeTop5
-                        : l10n.categoryStatsModeAll,
-                    keyOf: (value) => value == range
-                        ? Key('category_stats_range_${value.name}')
-                        : null,
-                    onChanged: (value) => setState(() {
-                      _range = value;
-                      _selectedKey = null;
-                    }),
-                  )
-                : null,
-          ),
-          const SizedBox(height: 12),
-          if (isZeroAmount(total))
-            EmptyState(
-              icon: Icons.donut_small_outlined,
-              title: l10n.noDimData(l10n.entryTypeExpense),
-              description: l10n.noDimDesc(l10n.entryTypeExpense),
-            )
-          else ...<Widget>[
-            Center(
-              child: SizedBox(
-                width: 156,
-                height: 156,
-                child: VeriDonutChart(
-                  segments: <VeriDonutSegment>[
-                    for (var i = 0; i < slices.length; i++)
-                      VeriDonutSegment(
-                        label: slices[i].label,
-                        value: slices[i].amount,
-                        color: segmentColors[i],
-                      ),
-                  ],
-                  selectedIndex: selectedIndex,
-                  onSelected: (index) => setState(() {
-                    _selectedKey = index == null ? null : slices[index].key;
-                  }),
-                  onCenterTap: () => setState(() => _selectedKey = null),
-                  ringWidth: 30,
-                  showPercentTitles: true,
-                  semanticsLabel: l10n.panelCategoryStatsLabel,
-                  center: SizedBox(
-                    width: 88,
-                    height: 88,
-                    child: Center(
-                      child: selected == null
-                          ? Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Text(
-                                  l10n.entryTypeExpense,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: muted,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  formatExpenseAmount(total),
-                                  key: const Key('category_stats_center_total'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Text(
-                                  selected.label,
-                                  key: const Key('category_stats_center_label'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: muted,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  formatExpenseAmount(selected.amount),
-                                  key: const Key(
-                                    'category_stats_center_amount',
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                Text(
-                                  '${(selected.percent * 100).toStringAsFixed(1)}%',
-                                  key: const Key(
-                                    'category_stats_center_percent',
-                                  ),
-                                  maxLines: 1,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: muted,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            for (var i = 0; i < slices.length; i++)
-              _CategoryStatsLegendRow(
-                color: segmentColors[i],
-                label: slices[i].label,
-                amount: slices[i].amount,
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// 分类统计图例的一行：色点 + 名称 + 金额。金额与圆环同为本位币实际支出。
-class _CategoryStatsLegendRow extends StatelessWidget {
-  const _CategoryStatsLegendRow({
-    required this.color,
-    required this.label,
-    required this.amount,
-  });
-
-  final Color color;
-  final String label;
-  final double amount;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            // 紧约束占满右侧槽位，textAlign:end 才会把数字推到卡片内容右缘；
-            // 只用宽松 Flexible 时 Text 会缩回自身宽度，数字停在行中间。
-            fit: FlexFit.tight,
-            child: Text(
-              formatExpenseAmount(amount),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// 分组口径：顶级分类（子分类金额并入父类）/ 记账所选子分类 / 标签。
 enum _RankGrouping { topCategory, subCategory, tag }
 
 /// 月统计的排行卡：分类 / 子分类 / 标签排行，点行可下钻到子分类拆分与交易列表。
 /// 聚合口径来自 `report_analysis.dart` 的纯函数（与 AI 账目查询工具共用）。
 class _RankingPanel extends StatefulWidget {
-  const _RankingPanel({required this.window});
+  const _RankingPanel({required this.window, required this.period});
 
   /// 排行取数窗口：月统计传整月、年统计传整年。
   final DateWindow window;
+
+  /// 与 [window] 对应的时间档，下钻交易列表时一并带上。
+  final TransactionTimeFilter period;
 
   @override
   State<_RankingPanel> createState() => _RankingPanelState();
@@ -1539,6 +1241,7 @@ class _RankingPanelState extends State<_RankingPanel> {
           children: <Widget>[
             for (final stat in stats)
               _RankRow(
+                key: Key('ranking_row_${stat.categoryId}'),
                 leading: CategoryIconBox(
                   iconCode: stat.category.iconCode,
                   color: color,
@@ -1571,6 +1274,7 @@ class _RankingPanelState extends State<_RankingPanel> {
             for (final stat in stats)
               // 标签没有对应的交易列表筛选入口，行不可点。
               _RankRow(
+                key: Key('ranking_tag_row_${stat.tag.id}'),
                 leading: VeriIconBox(
                   icon: Icons.label_outline,
                   color: color,
@@ -1611,7 +1315,12 @@ class _RankingPanelState extends State<_RankingPanel> {
   void _openCategoryEntries(String categoryId) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => TransactionsPage(initialCategoryId: categoryId),
+        builder: (_) => TransactionsPage(
+          initialCategoryId: categoryId,
+          // 卡片按当前期间统计，下钻列表也必须落在同一期间，否则数字对不上。
+          initialTimeFilter: widget.period,
+          initialPeriodAnchor: widget.window.start,
+        ),
       ),
     );
   }
@@ -1725,6 +1434,7 @@ class _RankingPanelState extends State<_RankingPanel> {
 /// 排行行：图标 + 名称 + 金额 + 占比进度条 + 占比/笔数。可选点按下钻。
 class _RankRow extends StatelessWidget {
   const _RankRow({
+    super.key,
     required this.leading,
     required this.label,
     required this.amount,
@@ -1736,7 +1446,7 @@ class _RankRow extends StatelessWidget {
 
   final Widget leading;
   final String label;
-  final double amount;
+  final int amount;
   final double percent;
   final int count;
   final Color color;
@@ -1843,10 +1553,10 @@ class _YearTrendPanel extends StatelessWidget {
       year,
       EntryType.expense,
     );
-    final maxValue = <double>[
+    final maxValue = <int>[
       ...income,
       ...expense,
-    ].fold<double>(0, (max, value) => value > max ? value : max);
+    ].fold<int>(0, (max, value) => value > max ? value : max);
     final incomeColor = veriSemantic(context, veriIncome);
     final expenseColor = veriSemantic(context, veriExpense);
 
@@ -1875,8 +1585,18 @@ class _YearTrendPanel extends StatelessWidget {
               height: 146,
               child: InteractiveBarChart(
                 series: <VeriBarSeries>[
-                  VeriBarSeries(values: income, color: incomeColor),
-                  VeriBarSeries(values: expense, color: expenseColor),
+                  VeriBarSeries(
+                    values: income
+                        .map((value) => value.toDouble())
+                        .toList(growable: false),
+                    color: incomeColor,
+                  ),
+                  VeriBarSeries(
+                    values: expense
+                        .map((value) => value.toDouble())
+                        .toList(growable: false),
+                    color: expenseColor,
+                  ),
                 ],
                 xLabels: const <String>[
                   '1',
@@ -1947,10 +1667,7 @@ class _YearHeatmapPanelState extends State<_YearHeatmapPanel> {
       end: DateTime(widget.year, 12, 31),
     );
     final values = valuesForTypeInWindow(controller.entries, window, _type);
-    final peak = values.fold<double>(
-      0,
-      (max, value) => value > max ? value : max,
-    );
+    final peak = values.fold<int>(0, (max, value) => value > max ? value : max);
     final color = _type == EntryType.expense
         ? veriSemantic(context, veriExpense)
         : veriSemantic(context, veriIncome);
@@ -1981,7 +1698,9 @@ class _YearHeatmapPanelState extends State<_YearHeatmapPanel> {
           else
             VeriCalendarHeatmap(
               year: widget.year,
-              dailyValues: values,
+              dailyValues: values
+                  .map((value) => value.toDouble())
+                  .toList(growable: false),
               color: color,
               emptyColor: emptyColor,
               monthLabelOf: l10n.monthNumber,

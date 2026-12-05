@@ -162,6 +162,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonDelete => 'Delete';
 
   @override
+  String get commonExpand => 'Expand';
+
+  @override
+  String get commonCollapse => 'Collapse';
+
+  @override
   String get commonBack => 'Back';
 
   @override
@@ -1318,6 +1324,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountReportTitle => 'Account report';
 
   @override
+  String get accountReportOpeningBalance => 'Opening balance';
+
+  @override
+  String get accountReportClosingBalance => 'Closing balance';
+
+  @override
+  String get accountReportNetChange => 'Net change';
+
+  @override
+  String get accountReportNoEntriesInPeriod => 'No transactions in this period';
+
+  @override
+  String get accountReportNoMatchDesc => 'Try a different category or tag.';
+
+  @override
+  String get accountReportFlowChartTitle => 'Income vs expense';
+
+  @override
+  String get accountReportCategoryTitle => 'Expense breakdown';
+
+  @override
+  String get viewMore => 'View all';
+
+  @override
   String get thisMonth => 'This month';
 
   @override
@@ -1338,6 +1368,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get attachFromGallery => 'Choose from gallery';
+
+  @override
+  String get attachFromGalleryHint => 'Select multiple at once';
+
+  @override
+  String get attachAdding => 'Adding images…';
+
+  @override
+  String attachAddingProgress(int done, int total) {
+    return 'Adding images $done/$total';
+  }
+
+  @override
+  String attachBatchPartial(int added, int failed) {
+    return 'Added $added; $failed couldn\'t be read';
+  }
+
+  @override
+  String get attachBatchAllFailed =>
+      'Couldn\'t read the selected images. Try another batch.';
+
+  @override
+  String get attachPickFailed => 'Couldn\'t add the images. Try again.';
 
   @override
   String get attachTitle => 'Attachments';
@@ -1506,6 +1559,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sortAmountAsc => 'Amount, low to high';
 
   @override
+  String get sortGroupingByDate => 'Group by date';
+
+  @override
+  String get sortGroupingNone => 'No grouping';
+
+  @override
+  String get sortAndGroupingTitle => 'Sort and group';
+
+  @override
   String selectedCount(int count) {
     return '$count selected';
   }
@@ -1541,9 +1603,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get filterTimeTitle => 'Filter by time';
-
-  @override
-  String get sortTitle => 'Sort order';
 
   @override
   String get filterAccountTitle => 'Filter by account';
@@ -2407,6 +2466,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get addSuishoujiCategories =>
+      'Add Suishouji income and expense categories';
+
+  @override
+  String get suishoujiDaily => 'Daily ledger (餐饮, 交通, 购物)';
+
+  @override
+  String get suishoujiClassic => 'Classic ledger (食品酒水, 行车交通, 衣服饰品)';
+
+  @override
+  String get suishoujiCategoriesAdded => 'Suishouji categories are ready';
+
+  @override
   String get categoryMgmtSubtitle =>
       'Multi-level categories for entries and statistics';
 
@@ -2769,7 +2841,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themePickerTitle => 'Choose theme';
 
   @override
-  String get dataMgmtSubtitle => 'Back up and restore local data';
+  String get dataMgmtSubtitle => 'Backups, import and reset';
 
   @override
   String get exportData => 'Export to file';
@@ -2784,13 +2856,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreFromFile => 'Pick a backup file';
 
   @override
-  String get importFromSheets => 'Import bills';
+  String get dataSectionImportExport => 'Import & export';
+
+  @override
+  String get dataSectionBackupRestore => 'Backup & restore';
 
   @override
   String get dataSectionLocalBackup => 'Local backup';
 
   @override
-  String get dataSectionMaintenance => 'Maintenance';
+  String get dataSectionReset => 'Reset';
+
+  @override
+  String get cloudBackupTitle => 'Cloud backup';
+
+  @override
+  String get cloudBackupWebdavSection => 'WebDAV';
+
+  @override
+  String get cloudBackupWebdavHint =>
+      'WebDAV is supported (Synology, Nutstore, Nextcloud, etc.). Backups are stored in a VeriFin folder under the address. Once configured, you can upload manually or include the upload in automatic backups.';
+
+  @override
+  String get backupSettingsTitle => 'Backup settings';
+
+  @override
+  String get backupSettingsSubtitle => 'Automatic backup and encryption';
+
+  @override
+  String get backupDestinationNeeded => 'Set a destination';
+
+  @override
+  String get backupDestinationMissingHint =>
+      'Automatic backup has no destination yet: choose a backup folder in Local backup, or enable auto upload in Cloud backup.';
 
   @override
   String get downloadCsvTemplate => 'Download CSV template';
@@ -2974,9 +3072,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noEncryptHint => 'Future backups unencrypted';
 
   @override
-  String get webdavSection => 'WebDAV cloud backup';
-
-  @override
   String get webdavServer => 'WebDAV server';
 
   @override
@@ -2999,6 +3094,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get autoUploadWebdav => 'Auto-upload to WebDAV';
+
+  @override
+  String get autoUploadWebdavHint =>
+      'Also upload to WebDAV whenever an automatic backup runs';
 
   @override
   String get clearWebdav => 'Clear WebDAV config';
@@ -3103,7 +3202,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clearLabel => 'Clear';
 
   @override
-  String get webdavUrlLabel => 'Server folder URL';
+  String get webdavUrlLabel => 'Server URL';
+
+  @override
+  String get webdavAppFolderNote =>
+      'Backups are stored in a VeriFin folder under this address.';
 
   @override
   String get webdavUserLabel => 'Username';
@@ -3127,6 +3230,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fillServerUrl => 'Enter the server URL';
+
+  @override
+  String get webdavTestBeforeSave => 'Test the connection before saving';
 
   @override
   String get webdavSaved => 'WebDAV config saved';
@@ -3432,29 +3538,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiDetectingCapabilities =>
-      'Checking connection, streaming, and Tool Calls…';
+      'Checking connection, streaming, Tool Calls, and image support…';
 
   @override
-  String get aiConnectionReady => 'Connection successful';
+  String get aiCapabilityResultsTitle => 'Capability check';
 
   @override
-  String get aiStreamingReady => 'Streaming successful';
+  String get aiCapabilityConnectionLabel => 'Connection';
 
   @override
-  String get aiNativeToolsSupported => 'Native Tool Calls: supported';
+  String get aiCapabilityStreamingLabel => 'Streaming';
 
   @override
-  String get aiNativeToolsUnsupported =>
-      'Native Tool Calls: unsupported; compatibility mode will be used';
+  String get aiCapabilityToolCallsLabel => 'Native Tool Calls';
 
   @override
-  String get aiActualProtocolNative => 'Active protocol: native Tool Calls';
+  String get aiCapabilityProtocolLabel => 'Active protocol';
 
   @override
-  String get aiActualProtocolPrompt => 'Active protocol: compatibility mode';
+  String get aiCapabilityOk => 'OK';
 
   @override
-  String get aiActualProtocolAuto => 'Active protocol: automatic detection';
+  String get aiCapabilitySupported => 'Supported';
+
+  @override
+  String get aiCapabilityUnsupported => 'Not supported';
+
+  @override
+  String get aiCapabilityProtocolNative => 'Native Tool Calls';
+
+  @override
+  String get aiCapabilityProtocolPrompt => 'Compatibility mode';
+
+  @override
+  String get aiCapabilityProtocolAuto => 'Automatic';
+
+  @override
+  String get aiVisionLabel => 'Image input';
+
+  @override
+  String get aiVisionStatusUnknownChecked => 'Unconfirmed';
+
+  @override
+  String get aiVisionStatusSupported => 'Supported';
+
+  @override
+  String get aiVisionStatusUnsupported => 'Not supported';
 
   @override
   String get aiStepRunning => 'Running';
@@ -3579,10 +3708,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiRetryAnswer => 'Answer again';
 
   @override
-  String get aiPrivacyNotice =>
-      'AI features send your text and the read-only financial summaries needed to answer your questions to your configured third-party service. The configuration and full ledger remain on this device.';
-
-  @override
   String get aiEntryTitle => 'AI entry';
 
   @override
@@ -3622,7 +3747,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiWarningCategoryUnmatched =>
-      'Category not matched — a default was used, please confirm';
+      'Category not recognized — please confirm on the entry page';
 
   @override
   String get aiWarningAccountUnmatched =>
@@ -3633,18 +3758,26 @@ class AppLocalizationsEn extends AppLocalizations {
       'Currency not recognized — using the account or base currency, please confirm';
 
   @override
-  String get screenshotEntryButton => 'Scan a screenshot';
-
-  @override
-  String get screenshotEntryUnsupported =>
-      'Image text recognition is not supported on this device';
-
-  @override
-  String get screenshotEntryNoText =>
-      'No text was recognized in the image — try a clearer screenshot';
+  String get screenshotEntryButton => 'Import image';
 
   @override
   String get captureEntryRecognizing => 'Reading the bill…';
+
+  @override
+  String get visionEntryUnsupported =>
+      'This model does not support image input. Please switch to a vision-capable model in AI settings.';
+
+  @override
+  String get visionEntryNoResult =>
+      'The AI could not recognize a transaction. Try a clearer bill image.';
+
+  @override
+  String get visionEntryImageInvalid =>
+      'Could not read this image. Try another one.';
+
+  @override
+  String get visionEntryImageTooLarge =>
+      'The image is too large. Try another one.';
 
   @override
   String get captureEntryNoTransaction =>
@@ -3652,6 +3785,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get captureEntryFailedTitle => 'Recognition failed';
+
+  @override
+  String get captureEntryFailedMessage =>
+      'Recognition didn\'t finish. Please try again later; details were written to the app log.';
 
   @override
   String get uploadingWebdav => 'Uploading to WebDAV…';
@@ -3670,6 +3807,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String readFailed(String error) {
     return 'Read failed: $error';
   }
+
+  @override
+  String get webdavLoadingBackups => 'Loading backups from WebDAV…';
 
   @override
   String get noWebdavBackups => 'No backups found on WebDAV';
@@ -3776,6 +3916,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importPreviewTitle => 'Import preview';
+
+  @override
+  String importDuplicatesTitle(int count) {
+    return '$count entries look like duplicates';
+  }
+
+  @override
+  String get importDuplicatesHint =>
+      'These entries match existing records on date, amount, account, category and note, so they are excluded by default. Tap \"Include all\" if they are genuinely new.';
+
+  @override
+  String get importDuplicatesIncludeAll => 'Include all';
 
   @override
   String importPreviewTargetBook(String book) {
@@ -4134,6 +4286,68 @@ class AppLocalizationsEn extends AppLocalizations {
   String get widgetPreview => 'Preview';
 
   @override
+  String get widgetConfigCancelHint =>
+      'Canceling won\'t add a widget or save changes';
+
+  @override
+  String get widgetReloadBooks => 'Reload books';
+
+  @override
+  String get widgetBackgroundImage => 'Background image';
+
+  @override
+  String get widgetBackgroundImageNone => 'Not set';
+
+  @override
+  String get widgetBackgroundImageSet => 'Selected';
+
+  @override
+  String get widgetBackgroundImageClear => 'Remove background image';
+
+  @override
+  String get widgetOpacity => 'Opacity';
+
+  @override
+  String get widgetHideAmounts => 'Hide amounts';
+
+  @override
+  String get widgetHideAmountsDesc =>
+      'Show •••• instead of amounts and hide charts';
+
+  @override
+  String get widgetStatsRange => 'Range';
+
+  @override
+  String get widgetToday => 'Today';
+
+  @override
+  String get widgetTrend7 => 'Last 7 days';
+
+  @override
+  String get widgetTrend30 => 'Last 30 days';
+
+  @override
+  String get widgetTrend90 => 'Last 90 days';
+
+  @override
+  String get widgetDisplayMetric => 'Show';
+
+  @override
+  String get widgetNetWorth => 'Net worth';
+
+  @override
+  String get widgetTotalAssets => 'Total assets';
+
+  @override
+  String get widgetTotalLiabilities => 'Total liabilities';
+
+  @override
+  String get widgetBudgetRemaining => 'Remaining budget';
+
+  @override
+  String get widgetBudgetUsed => 'Budget used';
+
+  @override
   String get reminderNotifBody => 'Don\'t forget to record today\'s spending!';
 
   @override
@@ -4153,6 +4367,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get reminderTestFailed =>
       'The test notification could not be sent. Check notification permission and system background restrictions, then try again.';
+
+  @override
+  String get reminderScheduleFailed =>
+      'Your reminder was saved, but the system did not accept the notification schedule. Check notification and exact-alarm permissions, or use \"Send a test notification\" first.';
 
   @override
   String get cropAdjustHint => 'Adjust image position';
@@ -4202,11 +4420,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appLogClearConfirm => 'Clear all logs?';
-
-  @override
-  String appLogCount(int count) {
-    return '$count records';
-  }
 
   @override
   String get cleartextWarnTitle => 'Cleartext transmission risk';

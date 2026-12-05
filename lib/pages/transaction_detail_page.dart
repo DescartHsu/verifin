@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../app/app_theme.dart';
 import '../app/auto_save.dart';
 import '../app/common_widgets.dart';
-import '../app/currency_catalog.dart';
 import '../app/currency_math.dart';
 import '../app/entry_currency_draft.dart';
 import '../app/feedback.dart';
@@ -14,6 +13,8 @@ import '../app/haptics.dart';
 import '../app/model_lookup.dart';
 import '../app/ledger_math.dart';
 import '../app/models.dart';
+import '../app/text_preview.dart';
+import '../app/money.dart';
 import '../app/veri_fin_controller.dart';
 import '../app/veri_fin_scope.dart';
 import '../l10n/app_localizations.dart';
@@ -36,11 +37,11 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   late final AutoSave _autoSave = AutoSave(save: _save);
   LedgerEntry? _initialEntry;
   late EntryType _type;
-  late double _amount;
+  late int _amount;
   late String _currencyCode;
-  late double? _accountAmount;
-  late double? _toAccountAmount;
-  late double _baseAmount;
+  late int? _accountAmount;
+  late int? _toAccountAmount;
+  late int _baseAmount;
   late ConversionSource _conversionSource;
   bool _currencyTouched = false;
   bool _accountAmountTouched = false;
@@ -55,9 +56,13 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   late String? _toAccountId;
   late DateTime _occurredAt;
   late List<String> _tagIds;
-  late double _fee;
+  late int _fee;
   late bool _reimbursable;
   late bool _excludedFromBudget;
+
+  /// 已保存的单边转账（转入账户为空）不能被详情页的自动补全悄悄改成双边；
+  /// 只有用户显式选择转入账户或切换类型后才恢复自动补全。
+  bool _keepSingleSidedTransfer = false;
   late final TextEditingController _noteController;
   late List<LedgerEntry> _refunds;
   late List<Attachment> _attachments;
@@ -87,6 +92,9 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     _accountId = entry.accountId;
     _noAccount = entry.accountId.isEmpty;
     _toAccountId = entry.toAccountId;
+    _keepSingleSidedTransfer =
+        entry.type == EntryType.transfer &&
+        (entry.toAccountId == null || entry.toAccountId!.isEmpty);
     _occurredAt = entry.occurredAt;
     _tagIds = List<String>.of(entry.tagIds);
     _fee = entry.fee;
@@ -292,7 +300,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                         DetailInfoRow(
                           label: AppLocalizations.of(context).transferInAccount,
                           value: toAccount == null
-                              ? AppLocalizations.of(context).pleaseSelect
+                              ? AppLocalizations.of(context).noAccountLabel
                               : '${toAccount.name} (${formatUserMoney(controller.accountBalance(toAccount), toAccount.currencyCode)})',
                           placeholder: toAccount == null,
                           onTap:
@@ -331,7 +339,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                       DetailInfoRow(
                         label: AppLocalizations.of(context).dateLabel,
                         value:
-                            '${AppLocalizations.of(context).dateMonthDay(_occurredAt)}  ${relativeDay(AppLocalizations.of(context), _occurredAt)}',
+                            '${recordDateLabel(AppLocalizations.of(context), _occurredAt)}  ${relativeDay(AppLocalizations.of(context), _occurredAt)}',
                         onTap: _pickDate,
                       ),
                       DetailInfoRow(
@@ -343,7 +351,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                         label: AppLocalizations.of(context).commonNote,
                         value: _noteController.text.trim().isEmpty
                             ? AppLocalizations.of(context).noteHint
-                            : _noteController.text.trim(),
+                            : notePreview(_noteController.text.trim()),
                         placeholder: _noteController.text.trim().isEmpty,
                         onTap: _editNote,
                       ),
@@ -419,8 +427,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                   const SizedBox(height: 12),
                   // 退款总额超过原金额时保存会被拦下：这里说明原因，否则用户只
                   // 看到一个点不动的保存按钮（把金额改小到低于已退款时最常见）。
-                  if (_refundTotal >
-                      _amount + currencyAmountTolerance(_currencyCode))
+                  if (_refundTotal > _amount)
                     Padding(
                       key: const Key('refund_over_cap_reason'),
                       padding: const EdgeInsets.only(bottom: 10),
@@ -461,6 +468,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                       setState(() => _attachments.removeAt(index));
                       _touch();
                     },
+                    logger: VeriFinScope.of(context).logger,
                   ),
                 ),
               ],
@@ -476,9 +484,9 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     return accounts.where((account) => account.id == id).firstOrNull;
   }
 
-  double? _converted(
+  int? _converted(
     VeriFinController controller,
-    double amount,
+    int amount,
     String sourceCode,
     String targetCode,
   ) {
@@ -508,23 +516,30 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     final baseCode = controller.activeBook.baseCurrencyCode;
     if (_type == EntryType.transfer) {
       if (account != null) {
+        final amount = reinterpretMinorUnits(
+          _amount,
+          _currencyCode,
+          account.currencyCode,
+        );
         _currencyCode = account.currencyCode;
-        _amount = normalizeCurrencyAmount(_amount, _currencyCode);
+        _amount = amount;
         _accountAmount = _amount;
       } else if (toAccount != null) {
         // 无账户转账（代还）：无转出账户，金额口径跟随转入账户币种；
         // 落库校验要求 accountId 为空时 currencyCode == toAccount.currencyCode。
+        final amount = reinterpretMinorUnits(
+          _amount,
+          _currencyCode,
+          toAccount.currencyCode,
+        );
         _currencyCode = toAccount.currencyCode;
-        _amount = normalizeCurrencyAmount(_amount, _currencyCode);
+        _amount = amount;
       }
       _baseAmount = 0;
       if (toAccount == null) {
         _toAccountAmount = null;
       } else if (toAccount.currencyCode == _currencyCode) {
-        _toAccountAmount = normalizeCurrencyAmount(
-          _amount,
-          toAccount.currencyCode,
-        );
+        _toAccountAmount = _amount;
         _toAccountAmountTouched = false;
       } else if (forceToAccount || !_toAccountAmountTouched) {
         _toAccountAmount = _converted(
@@ -544,7 +559,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     if (account == null) {
       _accountAmount = null;
     } else if (account.currencyCode == _currencyCode) {
-      _accountAmount = normalizeCurrencyAmount(_amount, account.currencyCode);
+      _accountAmount = _amount;
       _accountAmountTouched = false;
     } else if (forceAccount || !_accountAmountTouched) {
       _accountAmount = _converted(
@@ -555,10 +570,10 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       );
     }
     if (_currencyCode == baseCode) {
-      _baseAmount = normalizeCurrencyAmount(_amount, baseCode);
+      _baseAmount = _amount;
       _baseAmountTouched = false;
     } else if (account?.currencyCode == baseCode && _accountAmount != null) {
-      _baseAmount = normalizeCurrencyAmount(_accountAmount!, baseCode);
+      _baseAmount = _accountAmount!;
       _baseAmountTouched = _accountAmountTouched;
     } else if (forceBase || !_baseAmountTouched) {
       _baseAmount =
@@ -732,9 +747,14 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     );
     if (!mounted || selected == null || selected.code == _currencyCode) return;
     setState(() {
+      final previousCurrencyCode = _currencyCode;
       _currencyCode = selected.code;
       _currencyTouched = true;
-      _amount = normalizeCurrencyAmount(_amount, _currencyCode);
+      _amount = reinterpretMinorUnits(
+        _amount,
+        previousCurrencyCode,
+        _currencyCode,
+      );
       _accountAmountTouched = false;
       _baseAmountTouched = false;
       _rememberRate = false;
@@ -749,11 +769,11 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   }
 
   Future<void> _editAmount() async {
-    final amount = await showNumberPadSheet(
+    final amount = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).amountEditTitle,
+      currencyCode: _currencyCode,
       initialAmount: _amount,
-      maxFractionDigits: CurrencyCatalog.require(_currencyCode).minorUnit,
     );
     if (amount == null || amount <= 0 || !mounted) {
       return;
@@ -761,7 +781,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     setState(() {
       final controller = VeriFinScope.of(context);
       final previousAmount = _amount;
-      _amount = normalizeCurrencyAmount(amount, _currencyCode);
+      _amount = amount;
       if (_conversionSource == ConversionSource.manual ||
           _conversionSource == ConversionSource.imported ||
           _conversionSource == ConversionSource.legacy) {
@@ -772,7 +792,6 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
             dependentAmount: _accountAmount,
             previousOriginalAmount: previousAmount,
             nextOriginalAmount: _amount,
-            targetCurrencyCode: account.currencyCode,
           );
           _accountAmountTouched = true;
         }
@@ -781,7 +800,6 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
             dependentAmount: _toAccountAmount,
             previousOriginalAmount: previousAmount,
             nextOriginalAmount: _amount,
-            targetCurrencyCode: toAccount.currencyCode,
           );
           _toAccountAmountTouched = true;
         }
@@ -790,7 +808,6 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
               dependentAmount: _baseAmount,
               previousOriginalAmount: previousAmount,
               nextOriginalAmount: _amount,
-              targetCurrencyCode: controller.activeBook.baseCurrencyCode,
             ) ??
             0;
         _baseAmountTouched = true;
@@ -802,23 +819,23 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   }
 
   Future<void> _editFee() async {
-    final fee = await showNumberPadSheet(
+    final fee = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).transferFeeTitle,
+      currencyCode: _currencyCode,
       initialAmount: _fee > 0 ? _fee : null,
       allowZero: true,
-      maxFractionDigits: CurrencyCatalog.require(_currencyCode).minorUnit,
     );
     if (fee == null || fee < 0 || !mounted) {
       return;
     }
-    setState(() => _fee = normalizeCurrencyAmount(fee, _currencyCode));
+    setState(() => _fee = fee);
     _touch();
   }
 
   Future<void> _editAccountAmount(String currencyCode) async {
     final l10n = AppLocalizations.of(context);
-    final value = await showNumberPadSheet(
+    final value = await showAmountPadSheet(
       context,
       title: l10n.entryAmountInputTitle(
         _type == EntryType.expense
@@ -826,12 +843,12 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
             : l10n.entryAccountAmountIncome,
         currencyCode,
       ),
+      currencyCode: currencyCode,
       initialAmount: _accountAmount,
-      maxFractionDigits: CurrencyCatalog.require(currencyCode).minorUnit,
     );
     if (!mounted || value == null || value <= 0) return;
     setState(() {
-      _accountAmount = normalizeCurrencyAmount(value, currencyCode);
+      _accountAmount = value;
       _accountAmountTouched = true;
       if (currencyCode ==
           VeriFinScope.of(context).activeBook.baseCurrencyCode) {
@@ -845,18 +862,18 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   }
 
   Future<void> _editToAccountAmount(String currencyCode) async {
-    final value = await showNumberPadSheet(
+    final value = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).entryAmountInputTitle(
         AppLocalizations.of(context).entryTransferInAmount,
         currencyCode,
       ),
+      currencyCode: currencyCode,
       initialAmount: _toAccountAmount,
-      maxFractionDigits: CurrencyCatalog.require(currencyCode).minorUnit,
     );
     if (!mounted || value == null || value <= 0) return;
     setState(() {
-      _toAccountAmount = normalizeCurrencyAmount(value, currencyCode);
+      _toAccountAmount = value;
       _toAccountAmountTouched = true;
       _conversionSource = ConversionSource.manual;
       _missingRateCodes.clear();
@@ -865,18 +882,18 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   }
 
   Future<void> _editBaseAmount(String baseCode) async {
-    final value = await showNumberPadSheet(
+    final value = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).entryAmountInputTitle(
         AppLocalizations.of(context).entryLedgerAmountLabel,
         baseCode,
       ),
+      currencyCode: baseCode,
       initialAmount: _baseAmount > 0 ? _baseAmount : null,
-      maxFractionDigits: CurrencyCatalog.require(baseCode).minorUnit,
     );
     if (!mounted || value == null || value <= 0) return;
     setState(() {
-      _baseAmount = normalizeCurrencyAmount(value, baseCode);
+      _baseAmount = value;
       _baseAmountTouched = true;
       final account = _findAccount(
         VeriFinScope.of(context).accounts,
@@ -909,7 +926,12 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     );
     if (!mounted || rate == null || rate <= 0) return;
     setState(() {
-      final target = normalizeCurrencyAmount(_amount * rate, targetCode);
+      final target = convertMinorUnitsByRate(
+        amount: _amount,
+        sourceCurrencyCode: _currencyCode,
+        targetCurrencyCode: targetCode,
+        rate: rate,
+      );
       if (transfer) {
         _toAccountAmount = target;
         _toAccountAmountTouched = true;
@@ -935,9 +957,12 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     if (_type == selected || _refunds.isNotEmpty) return;
     setState(() {
       _type = selected;
+      // 切到其它类型再切回转账时允许重新自动补全转入账户。
+      _keepSingleSidedTransfer = false;
       final controller = VeriFinScope.of(context);
       if (controller.categoryById(_categoryId).type != _type) {
-        _categoryId = controller.categoriesForType(_type).first.id;
+        final typeCategories = controller.categoriesForType(_type);
+        _categoryId = typeCategories.isEmpty ? '' : typeCategories.first.id;
       }
       _normalizeTransferAccounts(controller.accounts);
       if (_type == EntryType.transfer) {
@@ -988,14 +1013,19 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
           // 无账户转账（代还）没有转出账户，手续费无处承担，清空。
           _fee = 0;
           if (!_currencyTouched) {
-            _currencyCode = VeriFinScope.of(
-              context,
-            ).activeBook.baseCurrencyCode;
+            final code = VeriFinScope.of(context).activeBook.baseCurrencyCode;
+            _amount = reinterpretMinorUnits(_amount, _currencyCode, code);
+            _currencyCode = code;
           }
         } else {
           _noAccount = false;
           _accountId = selected.id;
           if (!_currencyTouched || isTransfer) {
+            _amount = reinterpretMinorUnits(
+              _amount,
+              _currencyCode,
+              selected.currencyCode,
+            );
             _currencyCode = selected.currencyCode;
           }
         }
@@ -1031,6 +1061,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       balanceOf: VeriFinScope.of(context).accountBalance,
     );
     if (selected != null && mounted) {
+      _keepSingleSidedTransfer = false;
       final previous = _findAccount(accounts, _toAccountId);
       if (_type == EntryType.transfer &&
           _accountId.isEmpty &&
@@ -1046,10 +1077,13 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
         setState(() {
           _toAccountId = selected.id;
           _currencyCode = selected.currencyCode;
-          _amount = normalizeCurrencyAmount(
-            choice.convertedAmount ?? oldAmount,
-            selected.currencyCode,
-          );
+          _amount =
+              choice.convertedAmount ??
+              reinterpretMinorUnits(
+                oldAmount,
+                previous.currencyCode,
+                selected.currencyCode,
+              );
           _accountAmount = null;
           _toAccountAmount = _amount;
           _toAccountAmountTouched = true;
@@ -1077,11 +1111,11 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     }
   }
 
-  Future<({_NoAccountTransferCurrencyChoice choice, double? convertedAmount})?>
+  Future<({_NoAccountTransferCurrencyChoice choice, int? convertedAmount})?>
   _chooseNoAccountTransferCurrencyChange({
     required Account previous,
     required Account next,
-    required double amount,
+    required int amount,
   }) async {
     final controller = VeriFinScope.of(context);
     final l10n = AppLocalizations.of(context);
@@ -1143,6 +1177,9 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       _toAccountId = null;
       return;
     }
+    if (_keepSingleSidedTransfer && _toAccountId == null) {
+      return;
+    }
     if (_toAccountId == null ||
         _toAccountId == _accountId ||
         !candidates.any((account) => account.id == _toAccountId)) {
@@ -1194,12 +1231,13 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   }
 
   Future<void> _editNote() async {
-    final note = await showTextInputDialog(
+    final note = await showVeriTextInputDialog(
       context: context,
       title: AppLocalizations.of(context).noteEditTitle,
       label: AppLocalizations.of(context).commonNote,
       initialValue: _noteController.text,
       allowEmpty: true,
+      maxLength: kMaxNoteLength,
     );
     if (note != null && mounted) {
       setState(() => _noteController.text = note);
@@ -1207,8 +1245,8 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     }
   }
 
-  double get _refundTotal =>
-      _refunds.fold<double>(0, (total, refund) => total + refund.amount);
+  int get _refundTotal =>
+      _refunds.fold<int>(0, (total, refund) => total + refund.amount);
 
   LedgerEntry _buildEntry() {
     final entry = _initialEntry;
@@ -1219,36 +1257,15 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
         _accountId.isEmpty || (_type != EntryType.transfer && _noAccount);
     return entry.copyWith(
       type: _type,
-      amount: normalizeCurrencyAmount(_amount, _currencyCode),
+      amount: _amount,
       currencyCode: _currencyCode,
-      accountAmount: noAccount
-          ? null
-          : normalizeCurrencyAmount(
-              _accountAmount ?? _amount,
-              _findAccount(
-                    VeriFinScope.of(context).accounts,
-                    _accountId,
-                  )?.currencyCode ??
-                  _currencyCode,
-            ),
+      accountAmount: noAccount ? null : _accountAmount ?? _amount,
       clearAccountAmount: noAccount,
       toAccountAmount: _type == EntryType.transfer && _toAccountId != null
-          ? normalizeCurrencyAmount(
-              _toAccountAmount ?? _amount,
-              _findAccount(
-                    VeriFinScope.of(context).accounts,
-                    _toAccountId,
-                  )?.currencyCode ??
-                  _currencyCode,
-            )
+          ? _toAccountAmount ?? _amount
           : null,
-      clearToAccountAmount: _type != EntryType.transfer,
-      baseAmount: _type == EntryType.transfer
-          ? 0
-          : normalizeCurrencyAmount(
-              _baseAmount,
-              VeriFinScope.of(context).activeBook.baseCurrencyCode,
-            ),
+      clearToAccountAmount: _type != EntryType.transfer || _toAccountId == null,
+      baseAmount: _type == EntryType.transfer ? 0 : _baseAmount,
       conversionSource: _conversionSource,
       categoryId: _categoryId,
       accountId: noAccount ? '' : _accountId,
@@ -1257,17 +1274,17 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       note: _noteController.text.trim(),
       occurredAt: _occurredAt,
       tagIds: List<String>.of(_tagIds),
-      fee: _type == EntryType.transfer && !noAccount
-          ? normalizeCurrencyAmount(_fee, _currencyCode)
-          : 0,
+      fee: _type == EntryType.transfer && !noAccount ? _fee : 0,
       reimbursable: _type == EntryType.expense && _reimbursable,
       excludedFromBudget: _type == EntryType.expense && _excludedFromBudget,
       refundedBaseAmount: _type == EntryType.expense
-          ? _refunds
-                .where((refund) => refund.isSettledRefund)
-                .fold<double>(0, (total, refund) => total + refund.baseAmount)
-                .clamp(0.0, _baseAmount)
-                .toDouble()
+          ? clampMinorUnits(
+              _refunds
+                  .where((refund) => refund.isSettledRefund)
+                  .fold<int>(0, (total, refund) => total + refund.baseAmount),
+              0,
+              _baseAmount,
+            )
           : 0,
     );
   }
@@ -1276,12 +1293,10 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     if (_initialEntry == null) {
       return false;
     }
-    if (_type == EntryType.transfer &&
-        (_toAccountId == null || _toAccountId == _accountId)) {
+    if (_type == EntryType.transfer && _toAccountId == _accountId) {
       return false;
     }
-    final refundExceedsExpense =
-        _refundTotal > _amount + currencyAmountTolerance(_currencyCode);
+    final refundExceedsExpense = _refundTotal > _amount;
     if (refundExceedsExpense ||
         (_type != EntryType.expense && _refunds.isNotEmpty) ||
         (_rememberRate && _amount <= 0)) {
@@ -1333,7 +1348,7 @@ Future<bool> _confirmDeleteEntry(
   LedgerEntry entry,
 ) async {
   final controller = VeriFinScope.of(context);
-  final confirmed = await showConfirmDialog(
+  final confirmed = await showVeriConfirmDialog(
     context,
     title: AppLocalizations.of(context).deleteEntryTitle,
     message: AppLocalizations.of(context).deleteEntryMessage,

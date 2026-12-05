@@ -4,15 +4,17 @@ import 'package:anchored_menu/anchored_menu.dart';
 import 'package:flutter/material.dart';
 
 import '../app/app_theme.dart';
+import '../app/id_generator.dart';
 import '../app/auto_save.dart';
 import '../app/common_widgets.dart';
-import '../app/currency_catalog.dart';
 import '../app/currency_math.dart';
 import '../app/entry_currency_draft.dart';
 import '../app/feedback.dart';
 import '../app/haptics.dart';
 import '../app/ledger_math.dart';
 import '../app/models.dart';
+import '../app/text_preview.dart';
+import '../app/money.dart';
 import '../app/veri_fin_controller.dart';
 import '../app/veri_fin_scope.dart';
 import '../l10n/app_localizations.dart';
@@ -240,7 +242,7 @@ class _RecurringRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    rule.note.isEmpty ? category.label : rule.note,
+                    rule.note.isEmpty ? category.label : notePreview(rule.note),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -248,7 +250,7 @@ class _RecurringRow extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     '${rule.frequency.label(AppLocalizations.of(context))} · $sign${formatUserMoney(rule.amount, rule.currencyCode)}'
-                    ' · ${AppLocalizations.of(context).nextRun(AppLocalizations.of(context).dateMonthDay(rule.nextRunDate))}',
+                    ' · ${AppLocalizations.of(context).nextRun(recordDateLabel(AppLocalizations.of(context), rule.nextRunDate))}',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: Theme.of(
                         context,
@@ -280,11 +282,11 @@ class _RecurringRow extends StatelessWidget {
 /// 周期规则新增 / 编辑表单。
 typedef _RecurringRuleDraftSnapshot = ({
   EntryType type,
-  double amount,
+  int amount,
   String currencyCode,
-  double? accountAmount,
-  double? toAccountAmount,
-  double baseAmount,
+  int? accountAmount,
+  int? toAccountAmount,
+  int baseAmount,
   RecurringRatePolicy ratePolicy,
   String categoryId,
   String accountId,
@@ -306,11 +308,11 @@ class RecurringRuleEditPage extends StatefulWidget {
 class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
   late final AutoSave _autoSave;
   late EntryType _type;
-  late double _amount;
+  late int _amount;
   late String _currencyCode;
-  double? _accountAmount;
-  double? _toAccountAmount;
-  double _baseAmount = 0;
+  int? _accountAmount;
+  int? _toAccountAmount;
+  int _baseAmount = 0;
   RecurringRatePolicy _ratePolicy = RecurringRatePolicy.latestAvailable;
   bool _currencyTouched = false;
   bool _accountAmountTouched = false;
@@ -353,7 +355,8 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
     } else {
       _type = EntryType.expense;
       _amount = 0;
-      _categoryId = controller.categoriesForType(EntryType.expense).first.id;
+      final expenseCategories = controller.categoriesForType(EntryType.expense);
+      _categoryId = expenseCategories.isEmpty ? '' : expenseCategories.first.id;
       _accountId = controller.accounts.isEmpty
           ? ''
           : controller.accounts.first.id;
@@ -393,9 +396,9 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
     return accounts.where((account) => account.id == id).firstOrNull;
   }
 
-  double? _converted(
+  int? _converted(
     VeriFinController controller,
-    double amount,
+    int amount,
     String sourceCode,
     String targetCode,
   ) {
@@ -431,18 +434,21 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
     }
     if (_type == EntryType.transfer) {
       if (account != null) {
+        final previousCode = _currencyCode;
         _currencyCode = account.currencyCode;
-        _amount = normalizeCurrencyAmount(_amount, _currencyCode);
+        // 币种精度可能不同（CNY 分 ↔ JPY 元）：保持主单位数值不变，只重算 minor unit。
+        _amount = proratedMinorUnits(
+          _amount,
+          currencyMinorFactor(_currencyCode),
+          currencyMinorFactor(previousCode),
+        );
         _accountAmount = _amount;
       }
       _baseAmount = 0;
       if (toAccount == null) {
         _toAccountAmount = null;
       } else if (toAccount.currencyCode == _currencyCode) {
-        _toAccountAmount = normalizeCurrencyAmount(
-          _amount,
-          toAccount.currencyCode,
-        );
+        _toAccountAmount = _amount;
         _toAccountAmountTouched = false;
       } else if (forceToAccount || !_toAccountAmountTouched) {
         _toAccountAmount = _converted(
@@ -457,7 +463,7 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
     if (account == null) {
       _accountAmount = null;
     } else if (account.currencyCode == _currencyCode) {
-      _accountAmount = normalizeCurrencyAmount(_amount, account.currencyCode);
+      _accountAmount = _amount;
       _accountAmountTouched = false;
     } else if (forceAccount || !_accountAmountTouched) {
       _accountAmount = _converted(
@@ -468,7 +474,7 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
       );
     }
     if (_currencyCode == baseCode) {
-      _baseAmount = normalizeCurrencyAmount(_amount, baseCode);
+      _baseAmount = _amount;
       _baseAmountTouched = false;
     } else if (account?.currencyCode == baseCode && _accountAmount != null) {
       _baseAmount = _accountAmount!;
@@ -510,7 +516,7 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
                     ),
                   if (!editing)
                     SaveHeaderAction(
-                      onPressed: _isDirty && _canSave(accounts)
+                      onPressed: _isDirty && _canSave(accounts) && !_saving
                           ? _saveAndExit
                           : null,
                     ),
@@ -531,7 +537,10 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
                 onChanged: (type) {
                   _change(() {
                     _type = type;
-                    _categoryId = controller.categoriesForType(_type).first.id;
+                    final typeCategories = controller.categoriesForType(_type);
+                    _categoryId = typeCategories.isEmpty
+                        ? ''
+                        : typeCategories.first.id;
                     if (_type == EntryType.transfer) {
                       _currencyTouched = false;
                     }
@@ -657,9 +666,10 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
                     ),
                     DetailInfoRow(
                       label: AppLocalizations.of(context).startDateLabel,
-                      value: AppLocalizations.of(
-                        context,
-                      ).dateMonthDay(_startDate),
+                      value: recordDateLabel(
+                        AppLocalizations.of(context),
+                        _startDate,
+                      ),
                       onTap: _pickStartDate,
                     ),
                     DetailInfoRow(
@@ -790,9 +800,14 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
     );
     if (!mounted || selected == null || selected.code == _currencyCode) return;
     _change(() {
+      final previousCode = _currencyCode;
       _currencyCode = selected.code;
       _currencyTouched = true;
-      _amount = normalizeCurrencyAmount(_amount, _currencyCode);
+      _amount = proratedMinorUnits(
+        _amount,
+        currencyMinorFactor(_currencyCode),
+        currencyMinorFactor(previousCode),
+      );
       _accountAmountTouched = false;
       _baseAmountTouched = false;
       _resolveAmounts(
@@ -805,11 +820,11 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
   }
 
   Future<void> _editAmount() async {
-    final amount = await showNumberPadSheet(
+    final amount = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).amountLabel,
+      currencyCode: _currencyCode,
       initialAmount: _amount > 0 ? _amount : null,
-      maxFractionDigits: CurrencyCatalog.require(_currencyCode).minorUnit,
     );
     if (amount == null || amount <= 0 || !mounted) {
       return;
@@ -817,7 +832,7 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
     _change(() {
       final controller = VeriFinScope.of(context);
       final previousAmount = _amount;
-      _amount = normalizeCurrencyAmount(amount, _currencyCode);
+      _amount = amount;
       if (_ratePolicy == RecurringRatePolicy.fixedAmounts) {
         final account = _findAccount(controller.accounts, _accountId);
         final toAccount = _findAccount(controller.accounts, _toAccountId);
@@ -826,7 +841,6 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
             dependentAmount: _accountAmount,
             previousOriginalAmount: previousAmount,
             nextOriginalAmount: _amount,
-            targetCurrencyCode: account.currencyCode,
           );
           _accountAmountTouched = true;
         }
@@ -835,7 +849,6 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
             dependentAmount: _toAccountAmount,
             previousOriginalAmount: previousAmount,
             nextOriginalAmount: _amount,
-            targetCurrencyCode: toAccount.currencyCode,
           );
           _toAccountAmountTouched = true;
         }
@@ -844,7 +857,6 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
               dependentAmount: _baseAmount,
               previousOriginalAmount: previousAmount,
               nextOriginalAmount: _amount,
-              targetCurrencyCode: controller.activeBook.baseCurrencyCode,
             ) ??
             0;
         _baseAmountTouched = true;
@@ -855,7 +867,7 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
   }
 
   Future<void> _editAccountAmount(String currencyCode) async {
-    final value = await showNumberPadSheet(
+    final value = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).entryAmountInputTitle(
         _type == EntryType.expense
@@ -863,12 +875,12 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
             : AppLocalizations.of(context).entryAccountAmountIncome,
         currencyCode,
       ),
+      currencyCode: currencyCode,
       initialAmount: _accountAmount,
-      maxFractionDigits: CurrencyCatalog.require(currencyCode).minorUnit,
     );
     if (!mounted || value == null || value <= 0) return;
     _change(() {
-      _accountAmount = normalizeCurrencyAmount(value, currencyCode);
+      _accountAmount = value;
       _accountAmountTouched = true;
       if (currencyCode ==
           VeriFinScope.of(context).activeBook.baseCurrencyCode) {
@@ -880,36 +892,36 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
   }
 
   Future<void> _editToAmount(String currencyCode) async {
-    final value = await showNumberPadSheet(
+    final value = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).entryAmountInputTitle(
         AppLocalizations.of(context).entryTransferInAmount,
         currencyCode,
       ),
+      currencyCode: currencyCode,
       initialAmount: _toAccountAmount,
-      maxFractionDigits: CurrencyCatalog.require(currencyCode).minorUnit,
     );
     if (!mounted || value == null || value <= 0) return;
     _change(() {
-      _toAccountAmount = normalizeCurrencyAmount(value, currencyCode);
+      _toAccountAmount = value;
       _toAccountAmountTouched = true;
       _missingRateCodes.clear();
     });
   }
 
   Future<void> _editBaseAmount(String baseCode) async {
-    final value = await showNumberPadSheet(
+    final value = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).entryAmountInputTitle(
         AppLocalizations.of(context).entryLedgerAmountLabel,
         baseCode,
       ),
+      currencyCode: baseCode,
       initialAmount: _baseAmount > 0 ? _baseAmount : null,
-      maxFractionDigits: CurrencyCatalog.require(baseCode).minorUnit,
     );
     if (!mounted || value == null || value <= 0) return;
     _change(() {
-      _baseAmount = normalizeCurrencyAmount(value, baseCode);
+      _baseAmount = value;
       _baseAmountTouched = true;
       final account = _findAccount(
         VeriFinScope.of(context).accounts,
@@ -1009,12 +1021,13 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
   }
 
   Future<void> _editNote() async {
-    final note = await showTextInputDialog(
+    final note = await showVeriTextInputDialog(
       context: context,
       title: AppLocalizations.of(context).commonNote,
       label: AppLocalizations.of(context).commonNote,
       initialValue: _noteController.text,
       allowEmpty: true,
+      maxLength: kMaxNoteLength,
     );
     if (note != null && mounted) {
       _change(() => _noteController.text = note);
@@ -1038,11 +1051,22 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
   );
 
   bool get _isDirty => _initialized && _draftSnapshot != _initialDraft;
+  bool _saving = false;
 
   Future<void> _saveAndExit() async {
-    if (await _save() && mounted) {
+    if (_saving) {
+      return;
+    }
+    setState(() => _saving = true);
+    final saved = await _save();
+    if (!mounted) {
+      return;
+    }
+    if (saved) {
       setState(() => _initialDraft = _draftSnapshot);
       Navigator.of(context).pop();
+    } else {
+      setState(() => _saving = false);
     }
   }
 
@@ -1051,10 +1075,10 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
     final existing = widget.rule;
     final draft = existing == null
         ? RecurringRule(
-            id: 'recur_${DateTime.now().microsecondsSinceEpoch}',
+            id: newEntityId('recur'),
             bookId: controller.activeBook.id,
             type: _type,
-            amount: normalizeCurrencyAmount(_amount, _currencyCode),
+            amount: _amount,
             currencyCode: _currencyCode,
             accountAmount: _accountId.isEmpty ? null : _accountAmount,
             toAccountAmount: _type == EntryType.transfer
@@ -1072,7 +1096,7 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
           )
         : existing.copyWith(
             type: _type,
-            amount: normalizeCurrencyAmount(_amount, _currencyCode),
+            amount: _amount,
             currencyCode: _currencyCode,
             accountAmount: _accountId.isEmpty ? null : _accountAmount,
             clearAccountAmount: _accountId.isEmpty,
@@ -1104,7 +1128,7 @@ class _RecurringRuleEditPageState extends State<RecurringRuleEditPage> {
   }
 
   Future<void> _delete() async {
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showVeriConfirmDialog(
       context,
       title: AppLocalizations.of(context).recurringDeleteTitle,
       message: AppLocalizations.of(context).recurringDeleteMessage,

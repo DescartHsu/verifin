@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:month_picker_dialog/month_picker_dialog.dart' as month_picker;
 
 import '../app/app_theme.dart';
@@ -14,6 +15,7 @@ import '../app/feedback.dart';
 import '../app/haptics.dart';
 import '../app/ledger_math.dart';
 import '../app/models.dart';
+import '../app/money.dart';
 import '../app/net_security.dart';
 import '../app/veri_fin_controller.dart';
 import '../app/veri_fin_scope.dart';
@@ -322,24 +324,12 @@ Color? _parseHex(String value) {
 Future<bool> confirmCleartextIfRisky(BuildContext context, String url) async {
   if (!isCleartextCredentialRisk(url)) return true;
   final l10n = AppLocalizations.of(context);
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(l10n.cleartextWarnTitle),
-      content: Text(l10n.cleartextWarnBody),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l10n.commonCancel),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(l10n.cleartextWarnContinue),
-        ),
-      ],
-    ),
+  return showVeriConfirmDialog(
+    context,
+    title: l10n.cleartextWarnTitle,
+    message: l10n.cleartextWarnBody,
+    confirmLabel: l10n.cleartextWarnContinue,
   );
-  return confirmed == true;
 }
 
 /// 通用单选底部弹窗。[sectionOf] 非空时按其返回的分区标题给选项加小标题分组
@@ -803,7 +793,7 @@ Future<bool> confirmLegacyLedgerCurrency({
 
   final controller = VeriFinScope.of(context);
   final impact = controller.currencyReinterpretImpact(book.id);
-  final confirmed = await showConfirmDialog(
+  final confirmed = await showVeriConfirmDialog(
     context,
     title: l10n.legacyCurrencyConfirmTitle(code),
     message: l10n.legacyCurrencyConfirmMessage(
@@ -862,9 +852,9 @@ Future<void> _showBudgetOverrideSheet({
   required DateTime month,
   required String subject,
   required bool isOverride,
-  required double defaultBudget,
-  required double currentBudget,
-  required ValueChanged<double> setOverride,
+  required int defaultBudget,
+  required int currentBudget,
+  required ValueChanged<int> setOverride,
   required VoidCallback clearOverride,
 }) async {
   final controller = VeriFinScope.of(context);
@@ -907,7 +897,7 @@ Future<void> _showBudgetOverrideSheet({
     return;
   }
 
-  final amount = await showNumberPadSheet(
+  final amount = await showAmountPadSheet(
     context,
     title: l10n.budgetOverrideAmountTitle(scope),
     initialAmount: currentBudget > 0 ? currentBudget : null,
@@ -954,6 +944,38 @@ Future<double?> showNumberPadSheet(
       showTitle: showTitle,
     ),
   );
+}
+
+/// 金额输入弹窗：数字键盘的统一金额入口。入参与返回值都是 **minor unit 整数**；
+/// 键盘内部仍用主单位文本展示与编辑，只在边界换算一次。
+Future<int?> showAmountPadSheet(
+  BuildContext context, {
+  required String title,
+  required String currencyCode,
+  int? initialAmount,
+  int? maxAmount,
+  bool allowNegative = false,
+  bool allowZero = false,
+  bool showTitle = true,
+}) async {
+  final major = await showNumberPadSheet(
+    context,
+    title: title,
+    initialAmount: initialAmount == null
+        ? null
+        : majorUnitsFromMinor(initialAmount, currencyCode),
+    maxAmount: maxAmount == null
+        ? null
+        : majorUnitsFromMinor(maxAmount, currencyCode),
+    allowNegative: allowNegative,
+    allowZero: allowZero,
+    currencyCode: currencyCode,
+    showTitle: showTitle,
+  );
+  if (major == null) {
+    return null;
+  }
+  return minorUnitsFromMajor(major, currencyCode);
 }
 
 /// 多级分类选择弹窗:统一的分类选择入口(带图标、可折叠父子层级)。返回所选分类
@@ -1012,7 +1034,7 @@ Future<Account?> showAccountPickerSheet({
   required String title,
   required List<Account> accounts,
   required String? selectedId,
-  required double Function(Account account) balanceOf,
+  required int Function(Account account) balanceOf,
   String? noneLabel,
   String? noneHint,
   String? allLabel,
@@ -1131,7 +1153,7 @@ List<({String title, List<Account> accounts})> _accountPickerSections(
       sections: <AccountGroup>[
         ...controller.accountGroups,
         AccountGroup(
-          id: 'ungrouped',
+          id: ungroupedAccountGroupId,
           bookId: controller.activeBook.id,
           name: l10n.assetsUngrouped,
           sortOrder: 999,
@@ -1144,7 +1166,7 @@ List<({String title, List<Account> accounts})> _accountPickerSections(
         mode: mode,
         sectionId: group.id,
         accounts: accounts.where(
-          (account) => (account.groupId ?? 'ungrouped') == group.id,
+          (account) => (account.groupId ?? ungroupedAccountGroupId) == group.id,
         ),
       );
       if (inGroup.isNotEmpty) {
@@ -1179,7 +1201,7 @@ class _AccountPickerRow extends StatelessWidget {
   });
 
   final Account account;
-  final double balance;
+  final int balance;
   final bool selected;
 
   @override
@@ -1676,38 +1698,149 @@ class _IconChoiceCell extends StatelessWidget {
   }
 }
 
-Future<String?> showTextInputDialog({
+/// 单行文本输入的自绘弹窗内容：由弹窗自己持有并释放控制器。
+class _VeriTextInputDialog extends StatefulWidget {
+  const _VeriTextInputDialog({
+    required this.title,
+    required this.label,
+    required this.initialValue,
+    this.keyboardType,
+    this.maxLength,
+  });
+
+  final String title;
+  final String label;
+  final String initialValue;
+  final TextInputType? keyboardType;
+  final int? maxLength;
+
+  @override
+  State<_VeriTextInputDialog> createState() => _VeriTextInputDialogState();
+}
+
+class _VeriTextInputDialogState extends State<_VeriTextInputDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialValue,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return VeriDialog(
+      title: widget.title,
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: widget.keyboardType,
+        inputFormatters: widget.maxLength == null
+            ? null
+            : <TextInputFormatter>[
+                LengthLimitingTextInputFormatter(widget.maxLength),
+              ],
+        decoration: InputDecoration(labelText: widget.label),
+      ),
+      actions: <VeriDialogAction>[
+        VeriDialogAction(
+          label: l10n.commonCancel,
+          onPressed: (context) => Navigator.of(context).pop(),
+        ),
+        VeriDialogAction(
+          label: l10n.commonConfirm,
+          kind: VeriDialogActionKind.primary,
+          onPressed: (context) => Navigator.of(context).pop(_controller.text),
+        ),
+      ],
+    );
+  }
+}
+
+/// 卡号 + 后四位表单的自绘弹窗内容。
+class _VeriCardNumberDialog extends StatefulWidget {
+  const _VeriCardNumberDialog({
+    required this.initialNumber,
+    required this.initialLast4,
+    required this.initialFollows,
+  });
+
+  final String initialNumber;
+  final String initialLast4;
+  final bool initialFollows;
+
+  @override
+  State<_VeriCardNumberDialog> createState() => _VeriCardNumberDialogState();
+}
+
+class _VeriCardNumberDialogState extends State<_VeriCardNumberDialog> {
+  late final TextEditingController _numberController = TextEditingController(
+    text: widget.initialNumber,
+  );
+  late final TextEditingController _last4Controller = TextEditingController(
+    text: widget.initialLast4,
+  );
+  late bool _follows = widget.initialFollows;
+
+  @override
+  void dispose() {
+    _numberController.dispose();
+    _last4Controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return VeriDialog(
+      title: l10n.cardNumberTitle,
+      content: CardNumberFields(
+        numberController: _numberController,
+        last4Controller: _last4Controller,
+        follows: _follows,
+        onFollowsChanged: (value) => setState(() => _follows = value),
+      ),
+      actions: <VeriDialogAction>[
+        VeriDialogAction(
+          label: l10n.commonCancel,
+          onPressed: (context) => Navigator.of(context).pop(),
+        ),
+        VeriDialogAction(
+          label: l10n.commonConfirm,
+          kind: VeriDialogActionKind.primary,
+          onPressed: (context) => Navigator.of(context).pop((
+            number: _numberController.text.trim(),
+            last4: cardLast4Of(_last4Controller.text),
+            follows: _follows,
+          )),
+        ),
+      ],
+    );
+  }
+}
+
+Future<String?> showVeriTextInputDialog({
   required BuildContext context,
   required String title,
   required String label,
   String initialValue = '',
   bool allowEmpty = false,
   TextInputType? keyboardType,
+  int? maxLength,
 }) async {
-  final controller = TextEditingController(text: initialValue);
-  final result = await showDialog<String>(
+  final result = await showVeriDialog<String>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        keyboardType: keyboardType,
-        decoration: InputDecoration(labelText: label),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(AppLocalizations.of(context).commonCancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(controller.text),
-          child: Text(AppLocalizations.of(context).commonConfirm),
-        ),
-      ],
+    builder: (dialogContext) => _VeriTextInputDialog(
+      title: title,
+      label: label,
+      initialValue: initialValue,
+      keyboardType: keyboardType,
+      maxLength: maxLength,
     ),
   );
-  WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
   final trimmed = result?.trim();
   if (trimmed == null || (!allowEmpty && trimmed.isEmpty)) {
     return null;
@@ -1717,58 +1850,28 @@ Future<String?> showTextInputDialog({
 
 /// 编辑完整卡号 + 后四位（含「后四位跟随卡号」开关）。确认返回归一化后的两值与开关态，
 /// 取消返回 null。开关态由调用方持久化（`Account.cardLast4Follows`），不再靠反推。
-Future<({String number, String last4, bool follows})?> showCardNumberDialog({
+Future<({String number, String last4, bool follows})?>
+showVeriCardNumberDialog({
   required BuildContext context,
   required String initialNumber,
   required String initialLast4,
   required bool initialFollows,
 }) async {
-  final numberController = TextEditingController(text: initialNumber);
-  final last4Controller = TextEditingController(text: initialLast4);
-  var follows = initialFollows;
-  final confirmed = await showDialog<bool>(
+  return showVeriDialog<({String number, String last4, bool follows})>(
     context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: Text(AppLocalizations.of(context).cardNumberTitle),
-        content: SingleChildScrollView(
-          child: CardNumberFields(
-            numberController: numberController,
-            last4Controller: last4Controller,
-            follows: follows,
-            onFollowsChanged: (value) => setState(() => follows = value),
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(AppLocalizations.of(context).commonCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(AppLocalizations.of(context).commonConfirm),
-          ),
-        ],
-      ),
+    builder: (dialogContext) => _VeriCardNumberDialog(
+      initialNumber: initialNumber,
+      initialLast4: initialLast4,
+      initialFollows: initialFollows,
     ),
   );
-  final number = numberController.text.trim();
-  final last4 = cardLast4Of(last4Controller.text);
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    numberController.dispose();
-    last4Controller.dispose();
-  });
-  if (confirmed != true) {
-    return null;
-  }
-  return (number: number, last4: last4, follows: follows);
 }
 
 /// 「初始化所有数据」的两步破坏性确认：两步都确认才返回 true，任一步取消返回 false。
 /// 只负责确认；清空数据与收尾由调用方处理（设置页与锁屏页的后续动作不同）。
 Future<bool> confirmResetAllData(BuildContext context) async {
   final l10n = AppLocalizations.of(context);
-  final firstConfirmed = await showConfirmDialog(
+  final firstConfirmed = await showVeriConfirmDialog(
     context,
     title: l10n.resetAllTitle,
     message: l10n.resetAllMessage,
@@ -1778,7 +1881,7 @@ Future<bool> confirmResetAllData(BuildContext context) async {
   if (!firstConfirmed || !context.mounted) {
     return false;
   }
-  final secondConfirmed = await showConfirmDialog(
+  final secondConfirmed = await showVeriConfirmDialog(
     context,
     title: l10n.resetConfirmTitle,
     message: l10n.resetConfirmMessage,
@@ -1814,28 +1917,28 @@ Future<bool> confirmDeleteAccount(
   }
 
   if (entries.isNotEmpty) {
-    final action = await showDialog<AccountDeleteAction>(
+    final action = await showVeriDialog<AccountDeleteAction>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.accountHandleTitle),
-        content: Text(l10n.accountHandleMessage(account.name, entries.length)),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.commonCancel),
+      builder: (dialogContext) => VeriDialog(
+        title: l10n.accountHandleTitle,
+        message: l10n.accountHandleMessage(account.name, entries.length),
+        icon: Icons.delete_outline_rounded,
+        tone: VeriDialogTone.danger,
+        actions: <VeriDialogAction>[
+          VeriDialogAction(
+            label: l10n.commonCancel,
+            onPressed: (context) => Navigator.of(context).pop(),
           ),
-          TextButton(
-            onPressed: () =>
+          VeriDialogAction(
+            label: l10n.accountHide,
+            onPressed: (context) =>
                 Navigator.of(context).pop(AccountDeleteAction.hide),
-            child: Text(l10n.accountHide),
           ),
-          FilledButton(
-            onPressed: () =>
+          VeriDialogAction(
+            label: l10n.accountDeleteWithEntries,
+            kind: VeriDialogActionKind.destructive,
+            onPressed: (context) =>
                 Navigator.of(context).pop(AccountDeleteAction.delete),
-            style: FilledButton.styleFrom(
-              backgroundColor: veriSemantic(context, veriExpense),
-            ),
-            child: Text(l10n.accountDeleteWithEntries),
           ),
         ],
       ),
@@ -1866,24 +1969,14 @@ Future<bool> confirmDeleteAccount(
     return true;
   }
 
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(l10n.accountDeleteTitle),
-      content: Text(l10n.accountDeleteMessage(account.name)),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l10n.commonCancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(l10n.commonDelete),
-        ),
-      ],
-    ),
+  final confirmed = await showVeriConfirmDialog(
+    context,
+    title: l10n.accountDeleteTitle,
+    message: l10n.accountDeleteMessage(account.name),
+    confirmLabel: l10n.commonDelete,
+    destructive: true,
   );
-  if (!context.mounted || confirmed != true) {
+  if (!context.mounted || !confirmed) {
     return false;
   }
   final affected = await controller.deleteAccount(account.id);
@@ -1931,7 +2024,7 @@ Future<List<String>?> pickEntryTags({
           selectedIds: selectedIds,
           onCreateTag: () async {
             final l10n = AppLocalizations.of(sheetContext);
-            final label = await showTextInputDialog(
+            final label = await showVeriTextInputDialog(
               context: sheetContext,
               title: l10n.tagCreateTitle,
               label: l10n.tagNameLabel,

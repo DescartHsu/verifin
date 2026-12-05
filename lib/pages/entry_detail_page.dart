@@ -3,14 +3,15 @@ import 'dart:async';
 import 'package:anchored_menu/anchored_menu.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app/ai/ai_entry_parser.dart';
+import '../app/id_generator.dart';
 import '../app/app_theme.dart';
 import '../app/attachment_picker.dart';
 import '../app/category_suggest.dart';
 import '../app/category_tree.dart';
 import '../app/common_widgets.dart';
-import '../app/currency_catalog.dart';
 import '../app/currency_math.dart';
 import '../app/entry_currency_draft.dart';
 import '../app/entry_save_feedback.dart';
@@ -19,6 +20,7 @@ import '../app/haptics.dart';
 import '../app/model_lookup.dart';
 import '../app/ledger_math.dart';
 import '../app/models.dart';
+import '../app/money.dart';
 import '../app/veri_fin_controller.dart';
 import '../app/veri_fin_scope.dart';
 import '../l10n/app_localizations.dart';
@@ -55,7 +57,7 @@ class EntryDetailPage extends StatefulWidget {
        initialAccountId = null,
        initialDraft = null;
 
-  final double initialAmount;
+  final int initialAmount;
   final String? initialAccountId;
 
   /// AI 解析出的草稿：非空时预填表单并显示复核提示，供用户确认/修改后落账。
@@ -76,7 +78,7 @@ class EntryDetailPage extends StatefulWidget {
 enum _EntryConversionTarget { account, toAccount, base }
 
 class _EntryDetailPageState extends State<EntryDetailPage> {
-  late double _amount = widget.initialAmount;
+  late int _amount = widget.initialAmount;
   EntryType _type = EntryType.expense;
   // 空串 = 尚未选分类；build 时会按当前账本的该类型分类补上首个可用项
   // （分类属于账本，不存在跨账本通用的固定 id）。
@@ -86,11 +88,11 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
   bool _noAccount = false;
   String? _toAccountId;
   DateTime _occurredAt = DateTime.now();
-  double _fee = 0;
+  int _fee = 0;
   String? _currencyCode;
-  double? _accountAmount;
-  double? _toAccountAmount;
-  double? _baseAmount;
+  int? _accountAmount;
+  int? _toAccountAmount;
+  int? _baseAmount;
   ConversionSource _conversionSource = ConversionSource.identity;
   bool _currencyTouched = false;
   bool _accountAmountTouched = false;
@@ -126,8 +128,7 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
   bool _saved = false;
   // 保存成功或确认丢弃后置真，让 PopScope 放行程序化返回。
   bool _allowPop = false;
-  late final String _entryId =
-      widget.draftEntry?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
+  late final String _entryId = widget.draftEntry?.id ?? newEntityId('entry');
   LedgerEntry? _initialEntryDraft;
   List<String>? _initialAttachmentIds;
   LedgerEntry? _savedResult;
@@ -290,9 +291,9 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
     }
   }
 
-  double? _convertAmount(
+  int? _convertAmount(
     VeriFinController controller, {
-    required double amount,
+    required int amount,
     required String sourceCode,
     required String targetCode,
     required _EntryConversionTarget target,
@@ -344,8 +345,13 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
       _accountConversion = null;
       _baseConversion = null;
       if (account != null) {
+        final amount = reinterpretMinorUnits(
+          _amount,
+          _currencyCode ?? account.currencyCode,
+          account.currencyCode,
+        );
         _currencyCode = account.currencyCode;
-        _amount = normalizeCurrencyAmount(_amount, account.currencyCode);
+        _amount = amount;
         _accountAmount = _amount;
       }
       _baseAmount = 0;
@@ -354,10 +360,7 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
         _toAccountConversion = null;
       } else if (account != null &&
           toAccount.currencyCode == account.currencyCode) {
-        _toAccountAmount = normalizeCurrencyAmount(
-          _amount,
-          toAccount.currencyCode,
-        );
+        _toAccountAmount = _amount;
         _toAccountAmountTouched = false;
         _toAccountConversion = null;
       } else if (forceToAccount || !_toAccountAmountTouched) {
@@ -385,7 +388,7 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
       _accountAmount = null;
       _accountConversion = null;
     } else if (code == account.currencyCode) {
-      _accountAmount = normalizeCurrencyAmount(_amount, account.currencyCode);
+      _accountAmount = _amount;
       _accountAmountTouched = false;
       _accountConversion = null;
     } else if (forceAccount || !_accountAmountTouched) {
@@ -399,11 +402,11 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
     }
 
     if (code == baseCode) {
-      _baseAmount = normalizeCurrencyAmount(_amount, baseCode);
+      _baseAmount = _amount;
       _baseAmountTouched = false;
       _baseConversion = null;
     } else if (account?.currencyCode == baseCode && _accountAmount != null) {
-      _baseAmount = normalizeCurrencyAmount(_accountAmount!, baseCode);
+      _baseAmount = _accountAmount!;
       _baseAmountTouched = _accountAmountTouched;
       _baseConversion = null;
     } else if (forceBase || !_baseAmountTouched) {
@@ -599,6 +602,11 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
     setState(() {
       _accountId = suggested;
       if (!_currencyTouched) {
+        _amount = reinterpretMinorUnits(
+          _amount,
+          _currencyCode ?? account.currencyCode,
+          account.currencyCode,
+        );
         _currencyCode = account.currencyCode;
       }
       _refreshCurrencyAmounts(
@@ -921,6 +929,9 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
                       key: const Key('entry_note_field'),
                       controller: _noteController,
                       maxLines: 1,
+                      inputFormatters: <TextInputFormatter>[
+                        LengthLimitingTextInputFormatter(kMaxNoteLength),
+                      ],
                       decoration: InputDecoration(
                         labelText: AppLocalizations.of(context).commonNote,
                         hintText: AppLocalizations.of(context).noteHint,
@@ -947,9 +958,10 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
                           chipKey: const Key('entry_metadata_date'),
                           icon: Icons.calendar_today_outlined,
                           label: Text(
-                            AppLocalizations.of(
-                              context,
-                            ).dateMonthDay(_occurredAt),
+                            recordDateLabel(
+                              AppLocalizations.of(context),
+                              _occurredAt,
+                            ),
                           ),
                           onTap: _pickDate,
                         ),
@@ -999,29 +1011,14 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
                           ),
                         if (!_isDraft)
                           AnchoredMenuAnchor(
-                            entries: <AnchoredMenuEntry>[
-                              AnchoredMenuItem(
-                                id: 'entry_attachment_camera',
-                                icon: Icons.photo_camera_outlined,
-                                title: AppLocalizations.of(
-                                  context,
-                                ).attachTakePhoto,
-                                enabled: attachmentPickingSupported,
-                                onPressed: () =>
-                                    unawaited(_addAttachment(fromCamera: true)),
-                              ),
-                              AnchoredMenuItem(
-                                id: 'entry_attachment_gallery',
-                                icon: Icons.photo_library_outlined,
-                                title: AppLocalizations.of(
-                                  context,
-                                ).attachFromGallery,
-                                enabled: attachmentPickingSupported,
-                                onPressed: () => unawaited(
-                                  _addAttachment(fromCamera: false),
-                                ),
-                              ),
-                            ],
+                            entries: attachmentAddMenuEntries(
+                              l10n: AppLocalizations.of(context),
+                              enabled: attachmentPickingSupported,
+                              onCamera: () =>
+                                  unawaited(_addAttachment(fromCamera: true)),
+                              onGallery: () =>
+                                  unawaited(_addAttachment(fromCamera: false)),
+                            ),
                             semanticLabel: AppLocalizations.of(
                               context,
                             ).attachTitle,
@@ -1112,6 +1109,7 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
                             setState(() => _pendingAttachments.removeAt(index)),
                         showHeader: false,
                         showAddButton: false,
+                        logger: controller.logger,
                       ),
                     ],
                   ],
@@ -1288,9 +1286,14 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
     );
     if (!mounted || selected == null || selected.code == _currencyCode) return;
     setState(() {
+      final previousCurrencyCode = _currencyCode ?? selected.code;
       _currencyCode = selected.code;
       _currencyTouched = true;
-      _amount = normalizeCurrencyAmount(_amount, selected.code);
+      _amount = reinterpretMinorUnits(
+        _amount,
+        previousCurrencyCode,
+        selected.code,
+      );
       _accountAmountTouched = false;
       _baseAmountTouched = false;
       _rememberRate = false;
@@ -1306,14 +1309,14 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
   Future<void> _editAmount() async {
     final code =
         _currencyCode ?? VeriFinScope.of(context).activeBook.baseCurrencyCode;
-    final amount = await showNumberPadSheet(
+    final amount = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).entryAmountInputTitle(
         AppLocalizations.of(context).entryOriginalAmountLabel,
         code,
       ),
+      currencyCode: code,
       initialAmount: _amount,
-      maxFractionDigits: CurrencyCatalog.require(code).minorUnit,
     );
 
     if (!mounted || amount == null || amount <= 0) {
@@ -1322,7 +1325,7 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
 
     setState(() {
       final previousAmount = _amount;
-      _amount = normalizeCurrencyAmount(amount, code);
+      _amount = amount;
       final controller = VeriFinScope.of(context);
       final accounts = _availableAccounts(controller);
       if (_conversionSource == ConversionSource.manual ||
@@ -1335,7 +1338,6 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
             dependentAmount: _accountAmount,
             previousOriginalAmount: previousAmount,
             nextOriginalAmount: _amount,
-            targetCurrencyCode: accountCode,
           );
           _accountAmountTouched = true;
         }
@@ -1344,7 +1346,6 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
             dependentAmount: _toAccountAmount,
             previousOriginalAmount: previousAmount,
             nextOriginalAmount: _amount,
-            targetCurrencyCode: toAccountCode,
           );
           _toAccountAmountTouched = true;
         }
@@ -1352,7 +1353,6 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
           dependentAmount: _baseAmount,
           previousOriginalAmount: previousAmount,
           nextOriginalAmount: _amount,
-          targetCurrencyCode: controller.activeBook.baseCurrencyCode,
         );
         _baseAmountTouched = true;
         _refreshMissingRateCodes(controller, accounts);
@@ -1367,22 +1367,22 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
   Future<void> _editFee() async {
     final code =
         _currencyCode ?? VeriFinScope.of(context).activeBook.baseCurrencyCode;
-    final fee = await showNumberPadSheet(
+    final fee = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).transferFeeTitle,
+      currencyCode: code,
       initialAmount: _fee > 0 ? _fee : null,
       allowZero: true,
-      maxFractionDigits: CurrencyCatalog.require(code).minorUnit,
     );
     if (!mounted || fee == null || fee < 0) {
       return;
     }
-    setState(() => _fee = normalizeCurrencyAmount(fee, code));
+    setState(() => _fee = fee);
   }
 
   Future<void> _editAccountAmount(String currencyCode) async {
     final l10n = AppLocalizations.of(context);
-    final value = await showNumberPadSheet(
+    final value = await showAmountPadSheet(
       context,
       title: l10n.entryAmountInputTitle(
         _type == EntryType.expense
@@ -1390,12 +1390,12 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
             : l10n.entryAccountAmountIncome,
         currencyCode,
       ),
+      currencyCode: currencyCode,
       initialAmount: _accountAmount,
-      maxFractionDigits: CurrencyCatalog.require(currencyCode).minorUnit,
     );
     if (!mounted || value == null || value <= 0) return;
     setState(() {
-      _accountAmount = normalizeCurrencyAmount(value, currencyCode);
+      _accountAmount = value;
       _accountAmountTouched = true;
       if (currencyCode ==
           VeriFinScope.of(context).activeBook.baseCurrencyCode) {
@@ -1412,18 +1412,18 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
 
   Future<void> _editToAccountAmount(String currencyCode) async {
     final l10n = AppLocalizations.of(context);
-    final value = await showNumberPadSheet(
+    final value = await showAmountPadSheet(
       context,
       title: l10n.entryAmountInputTitle(
         l10n.entryTransferInAmount,
         currencyCode,
       ),
+      currencyCode: currencyCode,
       initialAmount: _toAccountAmount,
-      maxFractionDigits: CurrencyCatalog.require(currencyCode).minorUnit,
     );
     if (!mounted || value == null || value <= 0) return;
     setState(() {
-      _toAccountAmount = normalizeCurrencyAmount(value, currencyCode);
+      _toAccountAmount = value;
       _toAccountAmountTouched = true;
       _conversionSource = ConversionSource.manual;
       _refreshMissingRateCodes(
@@ -1435,18 +1435,18 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
 
   Future<void> _editBaseAmount(String currencyCode) async {
     final l10n = AppLocalizations.of(context);
-    final value = await showNumberPadSheet(
+    final value = await showAmountPadSheet(
       context,
       title: l10n.entryAmountInputTitle(
         l10n.entryLedgerAmountLabel,
         currencyCode,
       ),
+      currencyCode: currencyCode,
       initialAmount: _baseAmount,
-      maxFractionDigits: CurrencyCatalog.require(currencyCode).minorUnit,
     );
     if (!mounted || value == null || value <= 0) return;
     setState(() {
-      _baseAmount = normalizeCurrencyAmount(value, currencyCode);
+      _baseAmount = value;
       _baseAmountTouched = true;
       final account = _accountFor(
         _availableAccounts(VeriFinScope.of(context)),
@@ -1482,7 +1482,12 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
     );
     if (!mounted || value == null || value <= 0) return;
     setState(() {
-      final targetAmount = normalizeCurrencyAmount(_amount * value, targetCode);
+      final targetAmount = convertMinorUnitsByRate(
+        amount: _amount,
+        sourceCurrencyCode: sourceCode,
+        targetCurrencyCode: targetCode,
+        rate: value,
+      );
       if (transfer) {
         _toAccountAmount = targetAmount;
         _toAccountAmountTouched = true;
@@ -1569,12 +1574,19 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
       if (selected.id.isEmpty) {
         _noAccount = true;
         if (!_currencyTouched) {
-          _currencyCode = VeriFinScope.of(context).activeBook.baseCurrencyCode;
+          final code = VeriFinScope.of(context).activeBook.baseCurrencyCode;
+          _amount = reinterpretMinorUnits(_amount, _currencyCode ?? code, code);
+          _currencyCode = code;
         }
       } else {
         _noAccount = false;
         _accountId = selected.id;
         if (!_currencyTouched || isTransfer) {
+          _amount = reinterpretMinorUnits(
+            _amount,
+            _currencyCode ?? selected.currencyCode,
+            selected.currencyCode,
+          );
           _currencyCode = selected.currencyCode;
         }
       }
@@ -1738,13 +1750,20 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
   }
 
   Future<void> _addAttachment({required bool fromCamera}) async {
-    final bytes = await pickAttachmentBytes(fromCamera: fromCamera);
-    if (!mounted || bytes == null || bytes.isEmpty) return;
-    final attachment = await VeriFinScope.of(
-      context,
-    ).stageNewAttachment(entryId: _entryId, bytes: bytes);
-    if (!mounted) return;
-    setState(() => _pendingAttachments.add(attachment));
+    final controller = VeriFinScope.of(context);
+    await pickAndAddAttachments(
+      context: context,
+      fromCamera: fromCamera,
+      logger: controller.logger,
+      onAddBytes: (bytes) async {
+        final attachment = await controller.stageNewAttachment(
+          entryId: _entryId,
+          bytes: bytes,
+        );
+        if (!mounted) return;
+        setState(() => _pendingAttachments.add(attachment));
+      },
+    );
   }
 
   Future<void> _pickTags() async {
@@ -1777,20 +1796,15 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
       id: _entryId,
       bookId: original?.bookId ?? VeriFinScope.of(context).activeBook.id,
       type: _type,
-      amount: normalizeCurrencyAmount(_amount, code),
+      amount: _amount,
       currencyCode: code,
       accountAmount: noAccount || accountCode == null
           ? null
-          : normalizeCurrencyAmount(_accountAmount ?? _amount, accountCode),
+          : _accountAmount ?? _amount,
       toAccountAmount: _type != EntryType.transfer || toAccountCode == null
           ? null
-          : normalizeCurrencyAmount(_toAccountAmount ?? _amount, toAccountCode),
-      baseAmount: _type == EntryType.transfer
-          ? 0
-          : normalizeCurrencyAmount(
-              _baseAmount ?? _amount,
-              controller.activeBook.baseCurrencyCode,
-            ),
+          : _toAccountAmount ?? _amount,
+      baseAmount: _type == EntryType.transfer ? 0 : _baseAmount ?? _amount,
       conversionSource: _conversionSource,
       categoryId: _categoryId,
       accountId: noAccount ? '' : _accountId,
@@ -1798,9 +1812,7 @@ class _EntryDetailPageState extends State<EntryDetailPage> {
       note: _noteController.text.trim(),
       occurredAt: _occurredAt,
       tagIds: List<String>.of(_tagIds),
-      fee: _type == EntryType.transfer
-          ? normalizeCurrencyAmount(_fee, code)
-          : 0,
+      fee: _type == EntryType.transfer ? _fee : 0,
       reimbursable: _type == EntryType.expense && _reimbursable,
       excludedFromBudget: _type == EntryType.expense && _excludedFromBudget,
       refundedBaseAmount: original?.refundedBaseAmount ?? 0,
@@ -2394,10 +2406,10 @@ class _EntryMetadataChip extends StatelessWidget {
       color: selected
           ? scheme.primary.withValues(alpha: 0.10)
           : scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(13),
+      borderRadius: BorderRadius.circular(veriRadiusChip),
       child: InkWell(
         key: chipKey,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(veriRadiusChip),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),

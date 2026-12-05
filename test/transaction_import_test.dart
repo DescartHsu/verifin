@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:verifin/app/backup/transaction_import.dart';
+import 'package:verifin/app/backup/import/text_format.dart';
 import 'package:verifin/app/models.dart';
 
 import 'support/test_harness.dart';
@@ -25,6 +26,29 @@ void main() {
     test('忽略空行', () {
       final rows = parseCsv('a,b\n\n\n1,2\n');
       expect(rows.length, 2);
+    });
+
+    test('字段中间的引号按字面量处理，不吞掉后续行', () {
+      // 商户名/备注里出现未配对的英文引号时，旧实现会进入引号模式，把后面
+      // 所有行吞进同一字段（Issue 134 的超长备注来源之一）。
+      final rows = parseCsv(
+        '日期,备注,金额\n2026-01-01,麦当劳"金拱门,12\n2026-01-02,午饭,20\n',
+      );
+      expect(rows, <List<String>>[
+        <String>['日期', '备注', '金额'],
+        <String>['2026-01-01', '麦当劳"金拱门', '12'],
+        <String>['2026-01-02', '午饭', '20'],
+      ]);
+    });
+
+    test('单个字段超过上限时明确失败，不产出超长备注', () {
+      final huge = 'x' * 100001;
+      expect(() => parseCsv('a,$huge\n'), throwsFormatException);
+    });
+
+    test('TSV 行超过上限时明确失败', () {
+      final huge = 'x' * 100001;
+      expect(() => parseTsv('a\t$huge'), throwsFormatException);
     });
 
     test('CSV 模板每行列数与表头一致', () {
@@ -80,7 +104,7 @@ void main() {
       expect(plan.newCategories, isEmpty);
       final entry = plan.entries.single;
       expect(entry.type, EntryType.expense);
-      expect(entry.amount, 23.5);
+      expect(entry.amount, 2350);
       expect(entry.categoryId, 'cat_food');
       expect(entry.accountId, 'acc_cash');
       expect(entry.note, '午饭');
@@ -212,7 +236,7 @@ void main() {
       final withFee = build(
         '日期,类型,金额,分类,账户,转入账户,备注,手续费\n2026-01-05,转账,500,,现金,储蓄卡,取现,2.5',
       );
-      expect(withFee.entries.single.fee, 2.5);
+      expect(withFee.entries.single.fee, 250);
 
       final noFeeColumn = build(
         '日期,类型,金额,分类,账户,转入账户,备注\n2026-01-05,转账,500,,现金,储蓄卡,取现',

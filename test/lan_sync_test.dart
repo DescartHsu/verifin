@@ -33,6 +33,11 @@ void main() {
       expect(await c.applyLanEdit(book, edit(row, null)), true);
       expect(await c.applyLanEdit(book, edit(row, null)), true);
       final first = (c.lanSnapshot()['entries'] as List).cast<Json>().single;
+      final wire = c.workspaceFor(book)['entries/lan-1'] as Json;
+      expect(wire['amount'], 12.0);
+      expect(wire['occurredAt'], row['date']);
+      expect(wire.containsKey('occurredTime'), false);
+      expect(first['rev'], digest(wire));
       final change = {...row, 'amount': 15.0};
       final second = {...row, 'id': 'lan-2', 'note': 'lunch'};
       expect(await c.applyLanEdit(book, edit(second, null)), true);
@@ -44,7 +49,7 @@ void main() {
         false,
       );
       expect(c.entries.length, 2);
-      expect(c.entries.firstWhere((e) => e.id == 'lan-1').amount, 15);
+      expect(c.entries.firstWhere((e) => e.id == 'lan-1').amount, 1500);
       expect(await c.deleteEntry('lan-1'), true);
       expect(
         await c.applyLanEdit(book, edit(row, null), replayOnly: true),
