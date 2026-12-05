@@ -380,6 +380,18 @@ abstract class AppLocalizations {
   /// **'删除'**
   String get commonDelete;
 
+  /// No description provided for @commonExpand.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开'**
+  String get commonExpand;
+
+  /// No description provided for @commonCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get commonCollapse;
+
   /// 页头返回按钮 tooltip
   ///
   /// In zh, this message translates to:
@@ -2498,6 +2510,54 @@ abstract class AppLocalizations {
   /// **'账户报告'**
   String get accountReportTitle;
 
+  /// No description provided for @accountReportOpeningBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'期初余额'**
+  String get accountReportOpeningBalance;
+
+  /// No description provided for @accountReportClosingBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'期末余额'**
+  String get accountReportClosingBalance;
+
+  /// No description provided for @accountReportNetChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'净变化'**
+  String get accountReportNetChange;
+
+  /// No description provided for @accountReportNoEntriesInPeriod.
+  ///
+  /// In zh, this message translates to:
+  /// **'该时间段没有交易'**
+  String get accountReportNoEntriesInPeriod;
+
+  /// No description provided for @accountReportNoMatchDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'换一个分类或标签再试。'**
+  String get accountReportNoMatchDesc;
+
+  /// No description provided for @accountReportFlowChartTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'收支对比'**
+  String get accountReportFlowChartTitle;
+
+  /// No description provided for @accountReportCategoryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'支出构成'**
+  String get accountReportCategoryTitle;
+
+  /// No description provided for @viewMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看更多'**
+  String get viewMore;
+
   /// No description provided for @thisMonth.
   ///
   /// In zh, this message translates to:
@@ -2533,6 +2593,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'从相册选择'**
   String get attachFromGallery;
+
+  /// No description provided for @attachFromGalleryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可一次选择多张'**
+  String get attachFromGalleryHint;
+
+  /// No description provided for @attachAdding.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在添加图片…'**
+  String get attachAdding;
+
+  /// No description provided for @attachAddingProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在添加图片 {done}/{total}'**
+  String attachAddingProgress(int done, int total);
+
+  /// No description provided for @attachBatchPartial.
+  ///
+  /// In zh, this message translates to:
+  /// **'已添加 {added} 张，{failed} 张无法读取'**
+  String attachBatchPartial(int added, int failed);
+
+  /// No description provided for @attachBatchAllFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选图片无法读取，请换一批试试'**
+  String get attachBatchAllFailed;
+
+  /// No description provided for @attachPickFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加图片失败，请重试'**
+  String get attachPickFailed;
 
   /// No description provided for @attachTitle.
   ///
@@ -2834,6 +2930,24 @@ abstract class AppLocalizations {
   /// **'金额升序'**
   String get sortAmountAsc;
 
+  /// No description provided for @sortGroupingByDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'按日期分组'**
+  String get sortGroupingByDate;
+
+  /// No description provided for @sortGroupingNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不分组'**
+  String get sortGroupingNone;
+
+  /// No description provided for @sortAndGroupingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序与分组'**
+  String get sortAndGroupingTitle;
+
   /// No description provided for @selectedCount.
   ///
   /// In zh, this message translates to:
@@ -2899,12 +3013,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'筛选时间'**
   String get filterTimeTitle;
-
-  /// No description provided for @sortTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'排序方式'**
-  String get sortTitle;
 
   /// No description provided for @filterAccountTitle.
   ///
@@ -4322,6 +4430,30 @@ abstract class AppLocalizations {
   /// **'账本「{name}」及其中交易会被删除，此操作无法恢复。'**
   String bookDeleteMessage(String name);
 
+  /// No description provided for @addSuishoujiCategories.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加随手记收支分类'**
+  String get addSuishoujiCategories;
+
+  /// No description provided for @suishoujiDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'日常账本（餐饮、交通、购物）'**
+  String get suishoujiDaily;
+
+  /// No description provided for @suishoujiClassic.
+  ///
+  /// In zh, this message translates to:
+  /// **'经典账本（食品酒水、行车交通、衣服饰品）'**
+  String get suishoujiClassic;
+
+  /// No description provided for @suishoujiCategoriesAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'随手记分类已就绪'**
+  String get suishoujiCategoriesAdded;
+
   /// No description provided for @categoryMgmtSubtitle.
   ///
   /// In zh, this message translates to:
@@ -4967,7 +5099,7 @@ abstract class AppLocalizations {
   /// No description provided for @dataMgmtSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'备份与恢复本地数据'**
+  /// **'备份、导入与重置'**
   String get dataMgmtSubtitle;
 
   /// No description provided for @exportData.
@@ -4994,11 +5126,17 @@ abstract class AppLocalizations {
   /// **'选择备份文件导入'**
   String get restoreFromFile;
 
-  /// No description provided for @importFromSheets.
+  /// No description provided for @dataSectionImportExport.
   ///
   /// In zh, this message translates to:
-  /// **'导入账单'**
-  String get importFromSheets;
+  /// **'导入与导出'**
+  String get dataSectionImportExport;
+
+  /// No description provided for @dataSectionBackupRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份与恢复'**
+  String get dataSectionBackupRestore;
 
   /// No description provided for @dataSectionLocalBackup.
   ///
@@ -5006,11 +5144,53 @@ abstract class AppLocalizations {
   /// **'本地备份'**
   String get dataSectionLocalBackup;
 
-  /// No description provided for @dataSectionMaintenance.
+  /// No description provided for @dataSectionReset.
   ///
   /// In zh, this message translates to:
-  /// **'应用维护'**
-  String get dataSectionMaintenance;
+  /// **'重置'**
+  String get dataSectionReset;
+
+  /// No description provided for @cloudBackupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'云备份'**
+  String get cloudBackupTitle;
+
+  /// No description provided for @cloudBackupWebdavSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebDAV'**
+  String get cloudBackupWebdavSection;
+
+  /// No description provided for @cloudBackupWebdavHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持 WebDAV（群晖、坚果云、Nextcloud 等）。备份统一保存在地址下的 VeriFin 文件夹，配置后可手动上传，也可让自动备份一并上传。'**
+  String get cloudBackupWebdavHint;
+
+  /// No description provided for @backupSettingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份设置'**
+  String get backupSettingsTitle;
+
+  /// No description provided for @backupSettingsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动备份与加密'**
+  String get backupSettingsSubtitle;
+
+  /// No description provided for @backupDestinationNeeded.
+  ///
+  /// In zh, this message translates to:
+  /// **'需设置目的地'**
+  String get backupDestinationNeeded;
+
+  /// No description provided for @backupDestinationMissingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动备份还没有目的地：请先在「本地备份」选择备份目录，或在「云备份」开启自动上传。'**
+  String get backupDestinationMissingHint;
 
   /// No description provided for @downloadCsvTemplate.
   ///
@@ -5336,12 +5516,6 @@ abstract class AppLocalizations {
   /// **'后续备份不加密'**
   String get noEncryptHint;
 
-  /// No description provided for @webdavSection.
-  ///
-  /// In zh, this message translates to:
-  /// **'WebDAV 云备份'**
-  String get webdavSection;
-
   /// No description provided for @webdavServer.
   ///
   /// In zh, this message translates to:
@@ -5389,6 +5563,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'自动上传到 WebDAV'**
   String get autoUploadWebdav;
+
+  /// No description provided for @autoUploadWebdavHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动备份触发时一并上传到 WebDAV'**
+  String get autoUploadWebdavHint;
 
   /// No description provided for @clearWebdav.
   ///
@@ -5573,8 +5753,14 @@ abstract class AppLocalizations {
   /// No description provided for @webdavUrlLabel.
   ///
   /// In zh, this message translates to:
-  /// **'服务器目录地址'**
+  /// **'服务器地址'**
   String get webdavUrlLabel;
+
+  /// No description provided for @webdavAppFolderNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份会保存在该地址下的 VeriFin 文件夹中。'**
+  String get webdavAppFolderNote;
 
   /// No description provided for @webdavUserLabel.
   ///
@@ -5617,6 +5803,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'请填写服务器地址'**
   String get fillServerUrl;
+
+  /// No description provided for @webdavTestBeforeSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存前请先测试连接'**
+  String get webdavTestBeforeSave;
 
   /// No description provided for @webdavSaved.
   ///
@@ -6173,50 +6365,98 @@ abstract class AppLocalizations {
   /// No description provided for @aiDetectingCapabilities.
   ///
   /// In zh, this message translates to:
-  /// **'正在检测连接、流式输出与 Tool Calls…'**
+  /// **'正在检测连接、流式输出、Tool Calls 与图片识别…'**
   String get aiDetectingCapabilities;
 
-  /// No description provided for @aiConnectionReady.
+  /// No description provided for @aiCapabilityResultsTitle.
   ///
   /// In zh, this message translates to:
-  /// **'连接正常'**
-  String get aiConnectionReady;
+  /// **'能力检测结果'**
+  String get aiCapabilityResultsTitle;
 
-  /// No description provided for @aiStreamingReady.
+  /// No description provided for @aiCapabilityConnectionLabel.
   ///
   /// In zh, this message translates to:
-  /// **'流式输出正常'**
-  String get aiStreamingReady;
+  /// **'连接'**
+  String get aiCapabilityConnectionLabel;
 
-  /// No description provided for @aiNativeToolsSupported.
+  /// No description provided for @aiCapabilityStreamingLabel.
   ///
   /// In zh, this message translates to:
-  /// **'原生 Tool Calls：支持'**
-  String get aiNativeToolsSupported;
+  /// **'流式输出'**
+  String get aiCapabilityStreamingLabel;
 
-  /// No description provided for @aiNativeToolsUnsupported.
+  /// No description provided for @aiCapabilityToolCallsLabel.
   ///
   /// In zh, this message translates to:
-  /// **'原生 Tool Calls：不支持，将使用兼容模式'**
-  String get aiNativeToolsUnsupported;
+  /// **'原生 Tool Calls'**
+  String get aiCapabilityToolCallsLabel;
 
-  /// No description provided for @aiActualProtocolNative.
+  /// No description provided for @aiCapabilityProtocolLabel.
   ///
   /// In zh, this message translates to:
-  /// **'实际协议：原生 Tool Calls'**
-  String get aiActualProtocolNative;
+  /// **'实际协议'**
+  String get aiCapabilityProtocolLabel;
 
-  /// No description provided for @aiActualProtocolPrompt.
+  /// No description provided for @aiCapabilityOk.
   ///
   /// In zh, this message translates to:
-  /// **'实际协议：兼容模式'**
-  String get aiActualProtocolPrompt;
+  /// **'正常'**
+  String get aiCapabilityOk;
 
-  /// No description provided for @aiActualProtocolAuto.
+  /// No description provided for @aiCapabilitySupported.
   ///
   /// In zh, this message translates to:
-  /// **'实际协议：自动检测'**
-  String get aiActualProtocolAuto;
+  /// **'支持'**
+  String get aiCapabilitySupported;
+
+  /// No description provided for @aiCapabilityUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支持'**
+  String get aiCapabilityUnsupported;
+
+  /// No description provided for @aiCapabilityProtocolNative.
+  ///
+  /// In zh, this message translates to:
+  /// **'原生 Tool Calls'**
+  String get aiCapabilityProtocolNative;
+
+  /// No description provided for @aiCapabilityProtocolPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'兼容模式'**
+  String get aiCapabilityProtocolPrompt;
+
+  /// No description provided for @aiCapabilityProtocolAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动检测'**
+  String get aiCapabilityProtocolAuto;
+
+  /// No description provided for @aiVisionLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片识别'**
+  String get aiVisionLabel;
+
+  /// No description provided for @aiVisionStatusUnknownChecked.
+  ///
+  /// In zh, this message translates to:
+  /// **'未确认'**
+  String get aiVisionStatusUnknownChecked;
+
+  /// No description provided for @aiVisionStatusSupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持'**
+  String get aiVisionStatusSupported;
+
+  /// No description provided for @aiVisionStatusUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支持'**
+  String get aiVisionStatusUnsupported;
 
   /// No description provided for @aiStepRunning.
   ///
@@ -6440,12 +6680,6 @@ abstract class AppLocalizations {
   /// **'重新回答'**
   String get aiRetryAnswer;
 
-  /// No description provided for @aiPrivacyNotice.
-  ///
-  /// In zh, this message translates to:
-  /// **'AI 功能会把你输入的文字，以及回答问题所需的只读账目查询摘要发送到你配置的第三方服务；配置和完整账目仍只存本机。'**
-  String get aiPrivacyNotice;
-
   /// No description provided for @aiEntryTitle.
   ///
   /// In zh, this message translates to:
@@ -6515,7 +6749,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiWarningCategoryUnmatched.
   ///
   /// In zh, this message translates to:
-  /// **'分类未匹配，已用默认分类，请确认'**
+  /// **'分类未识别，请在记账页确认'**
   String get aiWarningCategoryUnmatched;
 
   /// No description provided for @aiWarningAccountUnmatched.
@@ -6533,26 +6767,38 @@ abstract class AppLocalizations {
   /// No description provided for @screenshotEntryButton.
   ///
   /// In zh, this message translates to:
-  /// **'截图识账'**
+  /// **'图片识账'**
   String get screenshotEntryButton;
-
-  /// No description provided for @screenshotEntryUnsupported.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前设备不支持图片文字识别'**
-  String get screenshotEntryUnsupported;
-
-  /// No description provided for @screenshotEntryNoText.
-  ///
-  /// In zh, this message translates to:
-  /// **'没有从图片里识别到文字，请换一张更清晰的截图'**
-  String get screenshotEntryNoText;
 
   /// No description provided for @captureEntryRecognizing.
   ///
   /// In zh, this message translates to:
   /// **'正在识别账单内容…'**
   String get captureEntryRecognizing;
+
+  /// No description provided for @visionEntryUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前模型不支持图片输入，请在 AI 设置中更换支持视觉的模型'**
+  String get visionEntryUnsupported;
+
+  /// No description provided for @visionEntryNoResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 未返回可识别的结果，请换一张更清晰的账单截图'**
+  String get visionEntryNoResult;
+
+  /// No description provided for @visionEntryImageInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取这张图片，请换一张'**
+  String get visionEntryImageInvalid;
+
+  /// No description provided for @visionEntryImageTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片过大，请换一张或重新选择'**
+  String get visionEntryImageTooLarge;
 
   /// No description provided for @captureEntryNoTransaction.
   ///
@@ -6565,6 +6811,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'识别失败'**
   String get captureEntryFailedTitle;
+
+  /// No description provided for @captureEntryFailedMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'识别没有完成，请稍后重试。详情已写入软件日志。'**
+  String get captureEntryFailedMessage;
 
   /// No description provided for @uploadingWebdav.
   ///
@@ -6589,6 +6841,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'读取失败：{error}'**
   String readFailed(String error);
+
+  /// No description provided for @webdavLoadingBackups.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在读取 WebDAV 备份…'**
+  String get webdavLoadingBackups;
 
   /// No description provided for @noWebdavBackups.
   ///
@@ -6757,6 +7015,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'导入预览'**
   String get importPreviewTitle;
+
+  /// No description provided for @importDuplicatesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测到 {count} 笔疑似已导入'**
+  String importDuplicatesTitle(int count);
+
+  /// No description provided for @importDuplicatesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'这些交易与现有账目在日期、金额、账户、分类和备注上完全一致，已默认排除；如果确认是新消费，可点右侧「全部包含」。'**
+  String get importDuplicatesHint;
+
+  /// No description provided for @importDuplicatesIncludeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部包含'**
+  String get importDuplicatesIncludeAll;
 
   /// No description provided for @importPreviewTargetBook.
   ///
@@ -7388,6 +7664,126 @@ abstract class AppLocalizations {
   /// **'预览'**
   String get widgetPreview;
 
+  /// No description provided for @widgetConfigCancelHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消不会添加组件，也不会保存修改'**
+  String get widgetConfigCancelHint;
+
+  /// No description provided for @widgetReloadBooks.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新读取账本'**
+  String get widgetReloadBooks;
+
+  /// No description provided for @widgetBackgroundImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'背景图片'**
+  String get widgetBackgroundImage;
+
+  /// No description provided for @widgetBackgroundImageNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未选择'**
+  String get widgetBackgroundImageNone;
+
+  /// No description provided for @widgetBackgroundImageSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选择'**
+  String get widgetBackgroundImageSet;
+
+  /// No description provided for @widgetBackgroundImageClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除背景图'**
+  String get widgetBackgroundImageClear;
+
+  /// No description provided for @widgetOpacity.
+  ///
+  /// In zh, this message translates to:
+  /// **'不透明度'**
+  String get widgetOpacity;
+
+  /// No description provided for @widgetHideAmounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏金额'**
+  String get widgetHideAmounts;
+
+  /// No description provided for @widgetHideAmountsDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'桌面用 •••• 代替金额，并隐藏图表'**
+  String get widgetHideAmountsDesc;
+
+  /// No description provided for @widgetStatsRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'统计范围'**
+  String get widgetStatsRange;
+
+  /// No description provided for @widgetToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日'**
+  String get widgetToday;
+
+  /// No description provided for @widgetTrend7.
+  ///
+  /// In zh, this message translates to:
+  /// **'近 7 日'**
+  String get widgetTrend7;
+
+  /// No description provided for @widgetTrend30.
+  ///
+  /// In zh, this message translates to:
+  /// **'近 30 日'**
+  String get widgetTrend30;
+
+  /// No description provided for @widgetTrend90.
+  ///
+  /// In zh, this message translates to:
+  /// **'近 90 日'**
+  String get widgetTrend90;
+
+  /// No description provided for @widgetDisplayMetric.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示内容'**
+  String get widgetDisplayMetric;
+
+  /// No description provided for @widgetNetWorth.
+  ///
+  /// In zh, this message translates to:
+  /// **'净资产'**
+  String get widgetNetWorth;
+
+  /// No description provided for @widgetTotalAssets.
+  ///
+  /// In zh, this message translates to:
+  /// **'总资产'**
+  String get widgetTotalAssets;
+
+  /// No description provided for @widgetTotalLiabilities.
+  ///
+  /// In zh, this message translates to:
+  /// **'总负债'**
+  String get widgetTotalLiabilities;
+
+  /// No description provided for @widgetBudgetRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩余预算'**
+  String get widgetBudgetRemaining;
+
+  /// No description provided for @widgetBudgetUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已用预算'**
+  String get widgetBudgetUsed;
+
   /// No description provided for @reminderNotifBody.
   ///
   /// In zh, this message translates to:
@@ -7423,6 +7819,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'测试通知发送失败，请检查通知权限和系统后台限制后重试。'**
   String get reminderTestFailed;
+
+  /// No description provided for @reminderScheduleFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒设置已保存，但系统没有接受通知排程。请检查通知与精确闹钟权限，或先用「发送测试通知」确认。'**
+  String get reminderScheduleFailed;
 
   /// No description provided for @cropAdjustHint.
   ///
@@ -7519,12 +7921,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'确定要清空全部日志吗？'**
   String get appLogClearConfirm;
-
-  /// No description provided for @appLogCount.
-  ///
-  /// In zh, this message translates to:
-  /// **'共 {count} 条记录'**
-  String appLogCount(int count);
 
   /// No description provided for @cleartextWarnTitle.
   ///

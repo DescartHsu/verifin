@@ -9,7 +9,7 @@ class HiddenAccountsPage extends StatelessWidget {
     final accounts = controller.accounts
         .where((account) => account.hidden)
         .toList(growable: false);
-    final balances = <Account, double>{
+    final balances = <Account, int>{
       for (final account in accounts)
         account: controller.accountBalance(account),
     };
@@ -263,7 +263,7 @@ class _AccountGroupsPageState extends State<AccountGroupsPage> {
         ? null
         : controller.accountGroups.firstWhere((group) => group.id == groupId);
     final l10n = AppLocalizations.of(context);
-    final name = await showTextInputDialog(
+    final name = await showVeriTextInputDialog(
       context: context,
       title: groupId == null ? l10n.groupAdd : l10n.groupRenameTitle,
       label: l10n.groupNameLabel,
@@ -305,7 +305,7 @@ class _AccountGroupsPageState extends State<AccountGroupsPage> {
   Future<void> _deleteGroup(AccountGroup group, int accountCount) async {
     final controller = VeriFinScope.of(context);
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showVeriConfirmDialog(
       context,
       title: l10n.groupDeleteTitle,
       message: accountCount == 0

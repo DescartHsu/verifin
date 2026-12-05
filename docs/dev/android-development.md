@@ -7,7 +7,7 @@
 ## 环境检测与自动补齐
 
 每次 Android 任务先检查工作树、`flutter --version`、`flutter doctor -v`、
-`adb devices -l`、Java 和 `android/local.properties`。Flutter 版本以两个 CI 工作流
+`adb devices -l`、Java 和 `android/local.properties`。Flutter 版本以发版 CI 工作流
 的 `flutter-version` 为准，当前 **3.47.2**。不要静默升级到其他 stable 版本。
 
 上述检查已收进 `dart run scripts/doctor.dart`（加 `--devices` 附带 adb 设备列表）：
@@ -101,10 +101,20 @@ flutter run -d <device-id> --flavor diagnostic
 `androidx.test.runner.AndroidJUnitRunner`）：
 
 ```powershell
-dart run scripts/widget_previews.dart        # 桌面组件：构建+安装+跑 WidgetGlanceInstrumentationTest，
+dart run scripts/widget_previews.dart        # 桌面组件：构建+安装+跑 WidgetRemoteViewsInstrumentationTest，
                                              # 并把选择器预览 PNG 拉回 res/（改组件视觉后必须重跑）
+cd android && ./gradlew :app:connectedDiagnosticDebugAndroidTest
+                                             # 分享/采集入口契约（ShareReceiverInstrumentationTest）
+                                             # + 桌面组件仪器测试，跑在 diagnostic 包上隔离数据
 flutter test integration_test/ -d <device-id> --flavor diagnostic
+flutter test integration_test/attachment_sqlite_test.dart -d <device-id> --flavor diagnostic
+                                             # 附件表在设备系统 SQLite 上的保存/回读/整账本重建；
+                                             # 兼容性修复必须至少在一台 API 24–28（SQLite ≤3.22）设备验证
 ```
+
+`ShareReceiverInstrumentationTest` 守住 `ACTION_SEND`（image/text）与显式 `CAPTURE_TEXT`
+能解析到无界面跳板、空 intent 不转发、跳板立即 finish；转发后的字节与草稿流程由
+Flutter 侧 `capture_entry_test.dart` 与真机手工验收覆盖。
 
 `integration_test/` 的用例在真机上**只断言最终态**并打印帧耗时：live binding 的相邻帧间隔
 就是设备真实帧间隔，慢设备/模拟器上一帧可能长于进场动画，逐帧动画断言会假失败——
@@ -113,9 +123,12 @@ flutter test integration_test/ -d <device-id> --flavor diagnostic
 
 默认调试使用独立 applicationId `top.talyra42.verifin.graphicsdiagnostic`，显示名称
 “Veri Fin 图形诊断”；仍是正式页面、Controller、SQLite 和原生插件，数据与用户正式应用隔离。
-debug 支持 hot reload；最终图形/OCR/插件行为必须另外用 release/R8 检查。
+debug 支持 hot reload；最终图形/图片识账/插件行为必须另外用 release/R8 检查。CI 发版构建会把 `build/app/outputs/mapping/<variant>/mapping.txt` 作为独立 artifact `verifin-android-symbols` 归档（不放进 GitHub Release 附件）；收到混淆后的原生崩溃堆栈时先取对应版本的 mapping 做 retrace。
 同一工作区的 `flutter test`、`flutter pub get` 与 Android 构建必须顺序执行：它们会更新
 插件注册文件和依赖元数据，并行运行可能让 release 编译误引用 integration_test 插件。
+若 release 构建报 `程序包 dev.flutter.plugins.integration_test 不存在`，说明
+`flutter test` 生成的 `android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java`
+残留了测试插件：删除该生成文件（不要提交它）后重新构建即可；CI 每次全新检出，不受影响。
 用户明确要求在正式应用目录调试时使用 `--flavor github`，先核对签名/版本号；不得为
 解决签名不一致卸载正式应用。GitHub/Play 的发布差异仍以 AGENTS 为准。
 
@@ -138,6 +151,7 @@ debug 支持 hot reload；最终图形/OCR/插件行为必须另外用 release/R
 - 提交前 format、analyze、全量测试及发布外观专项；数据库相关改动跑 ffi 持久化/迁移矩阵。
 - 正式 APK/AAB 只由授权后的 CI 发布生成。本地 APK 是诊断证据，不作为正式交付。
 - GitHub 自分发 APK 由 CI 校验：原生库只能包含 `arm64-v8a`，且 `versionCode` 必须与 `pubspec.yaml` 的 build number 一致；ABI 拆分不得恢复默认的 versionCode 偏移，否则 GitHub / Play 渠道间无法正常覆盖升级。
+- Google Play 上架使用 CI 预发布中的 AAB 上传 Play Console；商店版本由 Play 负责更新，应用内不提供「检查更新」入口。两个渠道使用同一签名，可直接覆盖安装；若未来更改签名配置，需重新确认跨渠道升级。
 - CI 成功后下载同签名、更高 versionCode APK 覆盖安装，保留账目；用户验收后才提升 Latest。
 - 应用内「检查更新」只识别正式版；预发布版本请在 Releases 页面手动下载。发布后核对 releases 列表中的版本与 APK 元数据。
   用户要求自行通过应用内检查更新升级时，只把用户带到对应的 Release 页面，不代替用户下载或安装。

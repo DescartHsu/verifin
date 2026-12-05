@@ -11,48 +11,46 @@
 - 原交易、关联退款和附件作为自动保存的聚合草稿，有效改动一次原子提交；
 - 保存结果 `EntrySaveResult` 与校验错误码 `EntryValidationCode`；
 - 校验失败写入 `AppLogger` 的方式；
-- 交易编辑页、交易详情页和信用卡还款页对校验失败的提示；
+- 交易编辑页、交易详情页和信用卡还款弹窗对校验失败的提示；
 - 退款草稿的“剩余可退”金额与币种精度。
 
 不涉及：SQLite schema、备份格式、导入解析、退款会计口径本身，以及批量报销/批量退款（见「非目标」）。
 
 ## 金额精度契约
 
-### 所有金额必须先按币种归一化
+### 权威金额是整数 minor unit
 
-金额在进入比较、校验或持久化前，必须按 ISO 4217 minor unit 归一化：
+金额从进入模型开始就是 `int` minor unit（ISO 4217：CNY/USD 分、JPY 元、KWD 厘）：
 
-- 入口：`normalizeCurrencyAmount(value, currencyCode)`（`lib/app/currency_math.dart`）；
-- 校验安全网：`validateLedgerEntries(..., requireMinorUnitNormalization: true)` 会把未归一化的金额判为 `LedgerDataValidationCode.invalidAmount`；
-- **不得放宽或删除该安全网**。它拦住的是生产者把浮点计算结果直接当金额的问题。
+- 用户输入在边界用 `tryParseMinorUnits` 直接解析为整数（多出的小数位四舍五入一次）；
+- 数值入口（导入 parser、AI 草稿、迁移）用 `minorUnitsFromMajor` 一次性换算；
+- 比例分摊用 `proratedMinorUnits`，币种重解释用 `reinterpretMinorUnits`（`lib/app/money.dart`）；
+- 模型 `LedgerEntry`/`Account`/`RecurringRule` 的金额字段、SQLite 列、备份 JSON 与预算 Map 都是整数，**不再存在“未归一化的浮点金额”这一状态**，`validateLedgerEntries` 因此不再需要 minor-unit 归一化安全网。
 
-典型错误：
+过去会出现的尾差（现已不可能进入模型）：
 
 ```text
 250.89 - (50 + 50 + 51 + 51) = 48.889999999999986
 ```
 
-`48.889999999999986` 不能直接作为 `LedgerEntry.amount`；它必须变成 `48.89`。
-
 ### 剩余可退金额
 
-剩余可退金额的唯一口径：
+剩余可退金额的唯一口径（整数相减，天然精确）：
 
 ```text
 remaining = clamp(expense.amount - Σ(该支出下所有退款.amount), 0, expense.amount)
-remaining = normalizeCurrencyAmount(remaining, expense.currencyCode)
 ```
 
 约定：
 
 - **计入待到账退款**：待到账退款已经占用可退额度，不能因为尚未到账就重复退；
 - 编辑某笔已有退款时，计算上限要排除该笔自身；
-- 结果按原支出币种归一化，再用于显示、数字键盘上限和草稿金额；
+- 结果直接用于显示、数字键盘上限和草稿金额；
 - 这个计算不允许在 UI 和 Controller 各写一份，统一使用纯函数 `remainingRefundableAmount`（约束见下文）。
 
 ### 三层金额
 
-退款和支出的三层金额各自归一化：
+退款和支出的三层金额是各自币种的整数 minor unit：
 
 - `amount` 按 `entry.currencyCode`；
 - `accountAmount` 按到账账户币种；
@@ -87,7 +85,7 @@ remaining = normalizeCurrencyAmount(remaining, expense.currencyCode)
 
 ### 目标
 
-校验失败时，用户可以通过「我的 → 数据与工具 → 软件日志」导出可诊断的日志；日志不能包含账目敏感信息。
+校验失败时，用户可以通过「设置 → 更多 → 软件日志」导出可诊断的日志；日志不能包含账目敏感信息。
 
 ### 格式
 
@@ -129,7 +127,7 @@ Entry save validation failed: <EntryValidationCode>[ (ledger: <LedgerDataValidat
 - 三个调用点共用同一个映射 helper：
   - `EntryDetailPage`（快速记账）；
   - `TransactionDetailPage`（交易详情/退款聚合）；
-  - `CreditRepaymentPage`（信用卡还款）。
+  - `showCreditRepaymentSheet`（信用卡还款弹窗）。
 - 对可操作 code 使用具体文案；`invalidAmounts` 保留现有 `entrySaveValidationFailed` 兜底，scope code 提示重新选择分类/标签；
 - 新增文案同时写入 `lib/l10n/app_zh.arb` 与 `app_en.arb`，不手改生成文件；
 - 提示仍使用根级 `VeriFeedbackHost`、`VeriFeedbackTone.warning`，不新增旧式 Material 横条或 Toast；
@@ -144,7 +142,7 @@ Entry save validation failed: <EntryValidationCode>[ (ledger: <LedgerDataValidat
 剩余可退金额统一使用 `lib/app/ledger_math.dart` 的纯函数，不得在 UI 和 Controller 各写一份；如果该文件继续膨胀，再拆到 `refund_math.dart`，但不得复制逻辑：
 
 ```dart
-double remainingRefundableAmount(
+int remainingRefundableAmount(
   LedgerEntry expense,
   Iterable<LedgerEntry> entries, {
   String? excludeRefundId,
@@ -155,7 +153,7 @@ double remainingRefundableAmount(
 
 - 只统计同一账本内 `type == EntryType.refund`、`refundOf == expense.id`、`id != excludeRefundId` 的条目；
 - 包含待到账退款；
-- 先 clamp 到 `[0, expense.amount]`，再按 `expense.currencyCode` 归一化；
+- 先 clamp 到 `[0, expense.amount]`（整数 minor unit，相减天然精确）；
 - `expense` 不是支出时返回 0；
 - 由 `test/` 中的纯函数测试覆盖小数、待退款、排除自身、超额和零剩余。
 
@@ -163,15 +161,15 @@ double remainingRefundableAmount(
 
 - `RefundSection._remaining`；
 - `_RefundSheetState._maxRefund`；
-- `_RefundSheetState._buildRefund` 的 `amount`（归一化后再 clamp）；
+- `_RefundSheetState._buildRefund` 的 `amount`（clamp 到剩余可退）；
 - `VeriFinController.remainingRefundable`；
 - `addRefund` 的上限计算；
 - `updateRefund` 的上限计算（排除自身）。
 
 ### 2. Controller 防御
 
-- UI 负责生成归一化草稿；Controller 不静默改写用户明确输入的不同金额；
-- 保存前的 `validateLedgerEntries(requireMinorUnitNormalization: true)` 保持启用；
+- UI 负责生成整数 minor unit 草稿；Controller 不静默改写用户明确输入的不同金额；
+- `validateLedgerEntries` 校验金额正负、三层金额形状与跨实体引用；金额已是整数，不再有「归一化安全网」；
 - 如后续出现其它生产者，优先修生产者，不靠 Controller 猜测并四舍五入；
 - 保存失败时保持草稿和 dirty 状态，由页面继续处理；不要先退出再提示。
 
@@ -211,7 +209,7 @@ double remainingRefundableAmount(
 |---|---|
 | 纯函数 | `remainingRefundableAmount`：小数尾差、待退款、排除自身、超额 clamp、零剩余、非支出 |
 | Controller | 部分退款后新增默认退款成功；缓存重算；跨账本/悬空分类/标签仍被拒绝；持久化失败保持内存 |
-| Widget | 交易详情添加默认退款后自动保存；交易编辑页有效改动自动保存；信用卡还款页失败提示；已全额退款时按钮禁用 |
+| Widget | 交易详情添加默认退款后自动保存；交易编辑页有效改动自动保存；信用卡还款弹窗失败提示；已全额退款时按钮禁用 |
 | SQLite/ffi | 聚合保存后重载，退款金额与 `refundedBaseAmount` 一致 |
 | 日志 | 注入 `AppLogger`，断言 `warning`/`entry_save`/code，且不含敏感文本 |
 | 布局 | 393×852、360dp、大字号下退款弹层和提示不溢出 |

@@ -61,10 +61,10 @@ Veri Fin 提供 Android 记账应用和 Windows 局域网同步客户端。没�
 
 ## 核心能力
 
-- **快速记账**：支出、收入、转账，支持多级分类、多标签、图片附件、退款和周期记账。
+- **快速记账**：支出、收入、转账，支持多级分类、多标签、图片附件、退款和周期记账。在「我的 → 分类管理 → 添加随手记收支分类」可选日常或经典账本，按原名添加两级分类。
 - **账本与资产**：多账本隔离、多币种账户、同卡分币种余额与流水、离线汇率与可选的 Frankfurter 自动更新、信用账户、净资产与余额趋势；可点眼睛一键隐藏资产页金额。
 - **预算与看板**：总预算、分类预算、按日预算、自定义预算周期，以及日常、月度、年度多维分析。
-- **可选 AI**：用自己的 OpenAI 兼容端点记账、查询账目或识别截图；AI 只生成草稿，不会静默写入。
+- **可选 AI**：用自己的 OpenAI 兼容端点记账、查询账目或识别图片；AI 只生成草稿，不会静默写入。
 - **数据由你掌控**：账本保存在本地，支持加密备份、WebDAV、账单导入和本应用 CSV 导出。
 - **Android 原生体验**：桌面小组件、快捷磁贴、本地提醒、系统分享入口和应用锁。
 
@@ -78,14 +78,17 @@ Veri Fin 提供 Android 记账应用和 Windows 局域网同步客户端。没�
 | 界面 | Material 3、`fl_chart`、`anchored_menu`，可选液态玻璃底栏 |
 | 数据 | SQLite（`sqflite`）、SharedPreferences、分层数据库迁移 |
 | 备份与安全 | AES-GCM + PBKDF2、流式 ZIP、WebDAV、Android SAF |
-| AI 与 OCR | OpenAI 兼容端点、原生 Tool Calls、端上 ML Kit OCR |
-| Android 集成 | Jetpack Glance 小组件、本地通知、快捷磁贴、MethodChannel |
+| AI | OpenAI 兼容端点、原生 Tool Calls、图片输入 |
+| Android 集成 | 原生 RemoteViews 小组件、本地通知、快捷磁贴、MethodChannel |
 
 ## 下载
 
 从 [GitHub Releases](https://github.com/DescartHsu/verifin/releases/latest) 下载 Android 的 `arm64-v8a` APK 或 Windows 的 x64 便携 ZIP。
 
-升级前请先在应用内导出备份，直接覆盖安装，不要卸载应用或清除应用数据。
+- **[Google Play](https://play.google.com/store/apps/details?id=top.talyra42.verifin)**：推荐大多数用户使用，由商店按设备架构分发并自动更新；应用内隐藏「检查更新」入口。
+- **[GitHub Releases](https://github.com/LumiDesk/verifin/releases)** / **[官网](https://verifin.talyra42.top/)**：GitHub 分发版提供 `arm64-v8a` APK；应用内「检查更新」只查询 GitHub 正式版并跳转对应 Release 页面，不下载、不安装 APK。
+
+两个渠道使用同一个 `applicationId` 和同一签名，账目数据都只保存在设备本地。升级或切换渠道时可直接覆盖安装，**不要卸载旧版本或清除应用数据**；换机、重装或切换渠道前，仍建议先在「数据管理 → 本地备份」导出备份。
 
 ## 开发
 
@@ -111,6 +114,15 @@ flutter analyze && flutter test
 | [技术决策](docs/dev/tech-decisions.md) | 数据口径、备份范围与关键技术取舍 |
 | [Android 开发](docs/dev/android-development.md) | 工具链、真机调试与交付检查 |
 | [贡献指南](CONTRIBUTING.md) | Issue 反馈与仓库维护约定 |
+
+## Community
+
+English-first Telegram group for usage questions, tips and release news:
+[Verifin Community](https://t.me/verifin_app).
+
+The group is not a support desk — bug reports and feature requests still go to
+[Issues](https://github.com/LumiDesk/verifin/issues), where they can be searched and closed.
+Admins never ask for passwords, backups or API keys.
 
 ## Star History
 

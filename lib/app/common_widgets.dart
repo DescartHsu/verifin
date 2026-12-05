@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:animated_toggle_switch/animated_toggle_switch.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -21,9 +22,11 @@ import 'currency_math.dart';
 import 'haptics.dart';
 import 'icon_catalog.dart';
 import 'model_lookup.dart';
+import 'text_preview.dart';
 import 'ledger_math.dart';
 import 'models.dart';
 
+part 'common_widgets_dialogs.dart';
 part 'common_widgets_display.dart';
 part 'common_widgets_forms.dart';
 part 'common_widgets_heatmap.dart';

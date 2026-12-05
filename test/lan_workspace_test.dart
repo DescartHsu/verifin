@@ -173,6 +173,10 @@ void main() {
         await desktop.saveEntryAggregateDraft(entry: foreign, isNew: true),
         isTrue,
       );
+      final oldClientView = desktop.workspaceFor(sharedBook);
+      final wireEntry = oldClientView['entries/test-usd'] as Map;
+      expect(wireEntry['amount'], 0.1);
+      expect(wireEntry['baseAmount'], 0.72);
       desktop.setMonthlyBudget(month, 1800);
       phone.setThemePreference(ThemePreference.dark);
       await sync();

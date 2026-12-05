@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../app/app_theme.dart';
 import '../app/auto_save.dart';
 import '../app/category_tree.dart';
+import '../app/suishouji_categories.dart';
 import '../app/common_widgets.dart';
 import '../app/entry_sheets.dart';
 import '../app/feedback.dart';
@@ -97,6 +98,17 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
                 ),
                 const SizedBox(height: 10),
                 AutoSaveFailureBanner(autoSave: _autoSave),
+                if (!_sorting)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.playlist_add),
+                      label: Text(
+                        AppLocalizations.of(context).addSuishoujiCategories,
+                      ),
+                      onPressed: () => _addSuishoujiCategories(controller),
+                    ),
+                  ),
                 VeriSegmentedControl<EntryType>(
                   values: EntryType.userSelectable,
                   selected: _type,
@@ -262,11 +274,39 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     _draftCategories.map((category) => category.id).toList(),
   );
 
+  Future<void> _addSuishoujiCategories(VeriFinController controller) async {
+    final strings = AppLocalizations.of(context);
+    final book = controller.activeBook.id;
+    final template = await showOptionSheet<SuishoujiTemplate>(
+      context: context,
+      title: strings.addSuishoujiCategories,
+      values: SuishoujiTemplate.values,
+      selected: SuishoujiTemplate.daily,
+      showSelectedMarker: false,
+      labelOf: (value) => value == SuishoujiTemplate.daily
+          ? strings.suishoujiDaily
+          : strings.suishoujiClassic,
+    );
+    if (!mounted || template == null || book != controller.activeBook.id) {
+      return;
+    }
+    controller.addSuishoujiCategories(template);
+    final saved = await controller.waitForPendingWritesSucceeded();
+    if (!mounted) return;
+    final l = AppLocalizations.of(context);
+    unawaited(
+      VeriFeedbackHost.of(context).showMessage(
+        message: saved ? l.suishoujiCategoriesAdded : l.saveFailed,
+        tone: saved ? VeriFeedbackTone.success : VeriFeedbackTone.error,
+      ),
+    );
+  }
+
   Future<void> _createCategory({Category? parent}) async {
     final typeLabel = (parent?.type ?? _type).label(
       AppLocalizations.of(context),
     );
-    final label = await showTextInputDialog(
+    final label = await showVeriTextInputDialog(
       context: context,
       title: parent == null
           ? AppLocalizations.of(context).addCategoryTitle(typeLabel)
@@ -418,7 +458,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
     }
     final targetLabel = controller.categoryById(targetId).label;
     final count = controller.categoryUsageCount(category.id);
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showVeriConfirmDialog(
       context,
       title: l10n.mergeCategoryConfirmTitle,
       message: l10n.mergeCategoryConfirmMessage(
@@ -478,7 +518,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   }
 
   Future<void> _renameCategory(Category category) async {
-    final label = await showTextInputDialog(
+    final label = await showVeriTextInputDialog(
       context: context,
       title: AppLocalizations.of(context).renameCategoryTitle,
       label: AppLocalizations.of(context).categoryNameLabel,
@@ -566,7 +606,7 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
       return;
     }
 
-    final confirmed = await showConfirmDialog(
+    final confirmed = await showVeriConfirmDialog(
       context,
       title: AppLocalizations.of(context).deleteCategoryTitle,
       message: AppLocalizations.of(
@@ -671,6 +711,9 @@ class _CategoryManageRow extends StatelessWidget {
                   key: ValueKey<String>(
                     'category_manage_toggle_${category.id}',
                   ),
+                  tooltip: collapsed
+                      ? AppLocalizations.of(context).commonExpand
+                      : AppLocalizations.of(context).commonCollapse,
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints.tightFor(

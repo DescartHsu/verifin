@@ -9,6 +9,7 @@ import '../app/common_widgets.dart';
 import '../app/home_metrics.dart';
 import '../app/ledger_math.dart';
 import '../app/models.dart';
+import '../app/money.dart';
 import '../app/root_navigation.dart';
 import '../app/series_math.dart';
 import '../app/veri_fin_scope.dart';
@@ -103,7 +104,7 @@ class HomePage extends StatelessWidget {
                   trailing: recentEntries.isEmpty
                       ? AppLocalizations.of(context).commonNone
                       : formatSignedAmount(
-                          recentEntries.fold<double>(
+                          recentEntries.fold<int>(
                             0,
                             (sum, entry) => sum + signedAmount(entry),
                           ),
@@ -252,59 +253,8 @@ class HomePage extends StatelessWidget {
   }
 }
 
-class SectionHeaderAction extends StatelessWidget {
-  const SectionHeaderAction({
-    super.key,
-    required this.title,
-    required this.trailing,
-    required this.onTap,
-  });
-
-  final String title;
-  final String trailing;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(veriRadiusSm),
-      hoverColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-      splashColor: Colors.transparent,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                title,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-              ),
-            ),
-            if (trailing.isNotEmpty) ...<Widget>[
-              Text(
-                trailing,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.52),
-                ),
-              ),
-              const SizedBox(width: 6),
-            ],
-            const _CircleArrow(),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// 走势曲线按所选序列取逐日值（结余=逐日收入−支出）。
-List<double> trendSeriesValues(
+List<int> trendSeriesValues(
   HomeTrendSeries series,
   List<LedgerEntry> entries,
   DateWindow window,
@@ -317,7 +267,7 @@ List<double> trendSeriesValues(
     case HomeTrendSeries.net:
       final income = valuesForTypeInWindow(entries, window, EntryType.income);
       final expense = valuesForTypeInWindow(entries, window, EntryType.expense);
-      return <double>[
+      return <int>[
         for (var i = 0; i < income.length; i++) income[i] - expense[i],
       ];
   }
@@ -335,7 +285,7 @@ Color _trendSeriesColor(HomeTrendSeries series, Brightness brightness) {
 }
 
 /// 走势气泡里单日数值的文案：支出显示为负（`-x`）、收入为正（`+x`）、结余带正负号。
-String _trendSeriesValueText(HomeTrendSeries series, double value) {
+String _trendSeriesValueText(HomeTrendSeries series, int value) {
   switch (series) {
     case HomeTrendSeries.expense:
       return formatExpenseAmount(value);
@@ -359,7 +309,7 @@ class HomeTrendPanel extends StatelessWidget {
   final DateWindow window;
   final HomeTrendConfig config;
   final HomeMetricContext metricContext;
-  final List<double> chartValues;
+  final List<int> chartValues;
   final VoidCallback onTap;
 
   @override
@@ -385,7 +335,7 @@ class HomeTrendPanel extends StatelessWidget {
     );
 
     final title = config.title.isEmpty ? l10n.trendDefaultTitle : config.title;
-    final seriesColor = isZeroAmount(chartValues.fold<double>(0, math.max))
+    final seriesColor = isZeroAmount(chartValues.fold<int>(0, math.max))
         ? mutedColor
         : _trendSeriesColor(config.series, Theme.of(context).brightness);
     final seriesLabel = homeTrendSeriesLabel(l10n, config.series);
@@ -422,7 +372,7 @@ class HomeTrendPanel extends StatelessWidget {
                   ).textTheme.bodySmall?.copyWith(color: mutedColor),
                 ),
                 const SizedBox(width: 8),
-                const _CircleArrow(),
+                const SectionHeaderCircleArrow(),
               ],
             ),
             const SizedBox(height: 10),
@@ -531,10 +481,14 @@ class HomeTrendPanel extends StatelessWidget {
                 // 图表区域自行响应点击展示数据,不触发卡片跳转。
                 child: InteractiveTrendChart(
                   color: seriesColor,
-                  values: chartValues,
+                  values: chartValues
+                      .map((value) => value.toDouble())
+                      .toList(growable: false),
                   xLabels: sparseLabelsForWindow(window),
                   yLabels: reportAxisLabels(
-                    chartValues.map((v) => v.abs()).fold(0, math.max),
+                    chartValues
+                        .map((value) => value.abs())
+                        .fold<int>(0, math.max),
                   ),
                   labelColor: mutedColor,
                   glow: false,
@@ -667,8 +621,8 @@ class BudgetPanel extends StatelessWidget {
   /// 当期预算周期窗口（自然月时即该月），决定剩余天数与标题日期范围。
   final DateWindow window;
 
-  final double expense;
-  final double budget;
+  final int expense;
+  final int budget;
   final CategoryBudgetSnapshot? categoryRisk;
   final String currencyCode;
   final VoidCallback onTap;
@@ -676,7 +630,7 @@ class BudgetPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 未设预算（budget<=0）显示 0；设了预算则超支时显示负数（与预算页口径一致）。
-    final remaining = budget <= 0 ? 0.0 : budget - expense;
+    final remaining = budget <= 0 ? 0 : budget - expense;
     final overspent = remaining < 0;
     final today = dateOnly(DateTime.now());
     final daysInCycle = window.days.length;
@@ -711,7 +665,7 @@ class BudgetPanel extends StatelessWidget {
               ),
               MoneyUnitLabel(currencyCode: currencyCode),
               const SizedBox(width: 8),
-              const _CircleArrow(),
+              const SectionHeaderCircleArrow(),
             ],
           ),
           const SizedBox(height: 10),
@@ -792,7 +746,10 @@ class BudgetPanel extends StatelessWidget {
                   label: AppLocalizations.of(context).budgetDailyRemaining,
                   // 超支时可分配日均为 0（负的日均无实际意义）。
                   value: formatAmount(
-                    (remaining < 0 ? 0.0 : remaining) / remainingDays,
+                    roundMinorUnitsDivision(
+                      remaining < 0 ? 0 : remaining,
+                      remainingDays,
+                    ),
                   ),
                   color: Theme.of(context).colorScheme.onSurface,
                 ),
@@ -818,27 +775,6 @@ class BudgetPanel extends StatelessWidget {
             _HomeBudgetRiskBanner(snapshot: categoryRisk!),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _CircleArrow extends StatelessWidget {
-  const _CircleArrow();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Icon(
-        Icons.chevron_right,
-        size: 17,
-        color: Theme.of(context).colorScheme.primary,
       ),
     );
   }
@@ -871,7 +807,7 @@ class _IncomeExpenseStatsPageState extends State<IncomeExpenseStatsPage> {
         .toList();
 
     final List<LedgerEntry> rangeEntries;
-    final List<double> chartValues;
+    final List<int> chartValues;
     final List<String> chartXLabels;
     if (isYear) {
       rangeEntries = scopedByType
@@ -912,7 +848,7 @@ class _IncomeExpenseStatsPageState extends State<IncomeExpenseStatsPage> {
       EntryType.refund => formatIncomeAmount(total),
     };
 
-    String amountTextOf(double value) => switch (_type) {
+    String amountTextOf(int value) => switch (_type) {
       EntryType.expense => formatExpenseAmount(value),
       EntryType.income => formatSignedAmount(value),
       EntryType.transfer => formatAmount(value),
@@ -1021,10 +957,12 @@ class _IncomeExpenseStatsPageState extends State<IncomeExpenseStatsPage> {
                       height: 180,
                       child: InteractiveTrendChart(
                         color: totalColor,
-                        values: chartValues,
+                        values: chartValues
+                            .map((value) => value.toDouble())
+                            .toList(growable: false),
                         xLabels: chartXLabels,
                         yLabels: reportAxisLabels(
-                          chartValues.fold(0, math.max),
+                          chartValues.fold<int>(0, math.max),
                         ),
                         labelColor: Theme.of(
                           context,
@@ -1203,7 +1141,7 @@ class _DailyStatRow {
   });
 
   final DateTime date;
-  final double amount;
+  final int amount;
   final double percent;
   final int count;
 
@@ -1298,7 +1236,7 @@ class _DailyStatTile extends StatelessWidget {
 List<_DailyStatRow> _periodDayRows(
   List<LedgerEntry> entries,
   DateWindow window,
-  double total,
+  int total,
 ) {
   final rows = <_DailyStatRow>[];
   for (final day in window.days) {
@@ -1308,7 +1246,7 @@ List<_DailyStatRow> _periodDayRows(
     if (dayEntries.isEmpty) {
       continue;
     }
-    final amount = dayEntries.fold<double>(
+    final amount = dayEntries.fold<int>(
       0,
       (sum, entry) => sum + statAmountForEntry(entry),
     );
@@ -1316,7 +1254,7 @@ List<_DailyStatRow> _periodDayRows(
       _DailyStatRow(
         date: day,
         amount: amount,
-        percent: total <= 0 ? 0 : amount / total,
+        percent: total <= 0 ? 0.0 : amount / total,
         count: dayEntries.length,
       ),
     );
@@ -1328,7 +1266,7 @@ List<_DailyStatRow> _periodDayRows(
 List<_DailyStatRow> _monthlyStatRows(
   List<LedgerEntry> entries,
   int year,
-  double total,
+  int total,
 ) {
   final rows = <_DailyStatRow>[];
   for (var month = 1; month <= 12; month += 1) {
@@ -1338,7 +1276,7 @@ List<_DailyStatRow> _monthlyStatRows(
     if (monthEntries.isEmpty) {
       continue;
     }
-    final amount = monthEntries.fold<double>(
+    final amount = monthEntries.fold<int>(
       0,
       (sum, entry) => sum + statAmountForEntry(entry),
     );
@@ -1346,7 +1284,7 @@ List<_DailyStatRow> _monthlyStatRows(
       _DailyStatRow(
         date: DateTime(year, month, 1),
         amount: amount,
-        percent: total <= 0 ? 0 : amount / total,
+        percent: total <= 0 ? 0.0 : amount / total,
         count: monthEntries.length,
         monthly: true,
       ),

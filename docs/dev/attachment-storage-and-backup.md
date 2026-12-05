@@ -27,7 +27,7 @@
 
 ## SQLite 与模型
 
-当前 schema 为 **v19**。`attachments` 表包含：
+当前 schema 为 **v21**（附件表结构自 v18 起未变；v20/v21 只改日期与金额列）。`attachments` 表包含：
 
 ```sql
 CREATE TABLE attachments (
@@ -63,6 +63,21 @@ class Attachment {
 - 编辑页把最终 `List<Attachment>` 交给 `saveEntryAggregateDraftResult`；Controller 将交易、退款、附件元数据以及可选的“记住汇率”放在同一 repository 事务中保存。
 - 数据库提交成功后才更新 Controller 内存。
 - 被移除附件的文件在事务成功后删除；事务失败时旧文件保留，由下一次孤儿回收兜底。
+
+### 批量添加
+
+- 记账页「附件」chip 与交易详情附件卡的相册入口统一走 `pickAndAddAttachments`：
+  相册一次可多选，拍照仍为单张；取消选择不产生任何改动。
+- 图片按用户选择顺序逐张读取、压缩（最长边 1600、JPEG 80）并 `stageNewAttachment`；
+  同一时刻只解码一张，峰值内存与单张原图有关，不随批量张数增长。
+- 添加期间用 `runWithVeriLoadingDialog` 显示不可关闭的进度对话框（动态文案
+  `attachAddingProgress`），阻止用户在批量写入中途重复操作页面；页面离开时停止
+  处理剩余图片，已暂存但未落库的文件由启动孤儿回收清理。
+- 单张读取/解码失败会跳过并在 `AttachmentPickOutcome.failed` 里计数，结束后用
+  轻提示告知已添加与跳过数量；全部失败或选择器打开失败给错误提示，失败详情只写
+  本地日志，不记录图片内容、路径或 data URL。
+- 批量添加不改变保存语义：快速记账仍在保存时提交附件元数据，交易详情仍走聚合
+  草稿自动保存；备份、恢复和旧库 `data_url` 迁移路径均不受影响。
 
 ### 读取与展示
 
@@ -113,7 +128,7 @@ class Attachment {
 
 未加密备份是 zip：
 
-- `backup.json`：JSON payload 当前为 **v4**，分类与标签带 `bookId`。
+- `backup.json`：JSON payload 当前为 **v6**；金额为各币种整数 minor unit（v5 及更早是主单位 `double`，导入时按三层金额各自币种换算），交易/退款/周期日期为 `yyyy-MM-dd` 日历日键（v4 及更早无偏移 ISO 按墙钟读入），分类与标签带 `bookId`。
 - `attachments/<id>`：附件文件，使用 store 模式，不重复压缩已压缩图片。
 - `backup.json` 中的附件项包含 `byteSize`；每条附件另有 ZIP CRC-32。
 - 整个产物写盘后计算 SHA-256；原生流式写入目标位置时再次计算并与打包结果比对。
@@ -195,6 +210,9 @@ VERIFIN-ENC2\n
 
 ## WebDAV
 
+- 备份统一写入配置地址下的 `VeriFin/` 文件夹（`MKCOL` 按需创建），不往用户根目录散落文件；坚果云等不允许在根目录创建文件的网盘因此可直接使用。
+- 「测试连接」会先创建 `VeriFin/` 目录、`PROPFIND` 确认可读，再写入并删除一个探针文件验证写权限；测试通过才允许保存配置，避免只读目录「测试成功、上传失败」。
+- 恢复列表默认列 `VeriFin/`；旧版本直接写在配置目录的备份（`verifin-` 前缀）仍会一并列出，其它文件不显示。
 - 上传从缓存文件分块读取并流式写入 PUT 请求体；下载从响应流分块写入缓存文件。
 - 手动上传/下载接受取消回调；取消时抛出 `BackupCancelledException`，关闭客户端并删除下载残片。
 - 上传等待响应、下载空闲读取使用超时；自动备份协调器另有整体超时兜底。

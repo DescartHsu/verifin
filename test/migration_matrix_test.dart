@@ -123,6 +123,39 @@ void main() {
     }
   });
 
+  test('超长备注：v20/v21 迁移不整行读取用户文本（Issue 134）', () async {
+    final path = '${tempDir.path}/oversized_note.db';
+    final raw = await databaseFactoryFfi.openDatabase(path);
+    for (final statement in _schemaV1) {
+      await raw.execute(statement);
+    }
+    await _seedV1Data(raw);
+    for (var version = 2; version <= 19; version++) {
+      await AppDatabase.migrations[version]!(raw);
+    }
+    // 1M 个中文字符约 3MB UTF-8，超过 Android CursorWindow 的 2MB 单行上限。
+    final hugeNote = '长' * 1000000;
+    await raw.update('entries', <String, Object?>{
+      'note': hugeNote,
+    }, where: "id = 'e1'");
+    await raw.execute('PRAGMA user_version = 19');
+
+    // 直接经迁移注册表跑 v20/v21，并用守卫库禁掉 `SELECT *`：
+    // ffi 没有 CursorWindow 语义，这样才能在 CI 里锁住「不得整行读取」。
+    final guarded = _NoSelectAllDatabase(raw);
+    await AppDatabase.migrations[20]!(guarded);
+    await AppDatabase.migrations[21]!(guarded);
+
+    final row = (await raw.query(
+      'entries',
+      columns: const <String>['note', 'amount'],
+      where: "id = 'e1'",
+    )).single;
+    expect(row['note'], hugeNote);
+    expect(row['amount'], 2550);
+    await raw.close();
+  });
+
   for (var start = 1; start < AppDatabase.schemaVersion; start++) {
     test('v$start 起步升级到最新：结构与全新库一致、数据完整幸存', () async {
       final path = '${tempDir.path}/from_v$start.db';
@@ -156,8 +189,10 @@ void main() {
       final entries = await repo.loadEntries();
       expect(entries, hasLength(4));
       final lunch = entries.singleWhere((e) => e.id == 'e1');
-      expect(lunch.amount, 25.5);
+      expect(lunch.amount, 2550);
       expect(lunch.note, '午饭');
+      // 旧 epoch 毫秒迁移后仍是同一本地日历日与时刻，不因时区解释改变日期。
+      expect(lunch.occurredAt, DateTime(2026, 1, 10, 12));
       expect(lunch.fee, 0);
       expect(lunch.reimbursable, isFalse);
       // v17 新增列：旧交易一律回落「照常计入预算」。
@@ -167,14 +202,14 @@ void main() {
       expect(lunch.settledAt, isNull);
       expect(lunch.tagIds, isEmpty);
       expect(lunch.currencyCode, 'CNY');
-      expect(lunch.accountAmount, 25.5);
+      expect(lunch.accountAmount, 2550);
       expect(lunch.toAccountAmount, isNull);
-      expect(lunch.baseAmount, 25.5);
+      expect(lunch.baseAmount, 2550);
       expect(lunch.conversionSource, ConversionSource.legacy);
       final transfer = entries.singleWhere((entry) => entry.id == 'e4');
       expect(transfer.currencyCode, 'CNY');
-      expect(transfer.accountAmount, 50);
-      expect(transfer.toAccountAmount, 50);
+      expect(transfer.accountAmount, 5000);
+      expect(transfer.toAccountAmount, 5000);
       expect(transfer.baseAmount, 0);
       expect(transfer.conversionSource, ConversionSource.legacy);
 
@@ -207,8 +242,8 @@ void main() {
         groupColumns.map((row) => row['name']),
         isNot(contains('icon_code')),
       );
-      expect(await repo.loadMonthlyBudgets(), {'default:2026-01': 3000.0});
-      expect(await repo.loadCategoryBudgets(), {'default:cat-a': 500.0});
+      expect(await repo.loadMonthlyBudgets(), {'default:2026-01': 300000});
+      expect(await repo.loadCategoryBudgets(), {'default:cat-a': 50000});
       expect(await repo.loadDailyBudgets(), isEmpty);
       expect(await repo.loadTags(), isEmpty);
       expect(await repo.loadAttachments(), isEmpty);
@@ -251,8 +286,8 @@ void main() {
       app,
     ).loadRecurringRules()).single;
     expect(rule.currencyCode, 'CNY');
-    expect(rule.accountAmount, 66.6);
-    expect(rule.toAccountAmount, 66.6);
+    expect(rule.accountAmount, 6660);
+    expect(rule.toAccountAmount, 6660);
     expect(rule.baseAmount, 0);
     expect(rule.ratePolicy, RecurringRatePolicy.fixedAmounts);
     await app.close();
@@ -347,8 +382,8 @@ void main() {
     expect(diningByBook['default']!.id, isNot(diningByBook['book_b']!.id));
 
     // 交易与分类预算的引用改写到各自账本（含预算键）。
-    expect(await repo.loadCategoryBudgets(), <String, double>{
-      'default:default:${diningByBook['default']!.id}': 500.0,
+    expect(await repo.loadCategoryBudgets(), <String, int>{
+      'default:default:${diningByBook['default']!.id}': 50000,
     });
 
     // 标签同样每账本一份，交易的 tagIds 指向自己账本的那条。
@@ -366,6 +401,307 @@ void main() {
       expect(entry.tagIds, <String>[
         tagByBook[entry.bookId]!.id,
       ], reason: '交易的标签引用必须指向自己账本的标签副本');
+    }
+    await app.close();
+  });
+
+  test('v19 → v20：交易/退款到账/周期规则日期迁移为本地日历日与当日时刻', () async {
+    final path = '${tempDir.path}/v19_calendar_dates.db';
+    final raw = await databaseFactoryFfi.openDatabase(path);
+    for (final statement in _schemaV1) {
+      await raw.execute(statement);
+    }
+    for (var version = 2; version <= 19; version++) {
+      await AppDatabase.migrations[version]!(raw);
+    }
+    final occurred = DateTime(2026, 3, 10, 23, 30, 15);
+    final settled = DateTime(2026, 3, 12, 8, 15);
+    await raw.insert('entries', <String, Object?>{
+      'id': 'entry-date',
+      'book_id': 'default',
+      'type': 'refund',
+      'amount': 12.0,
+      'category_id': 'cat-a',
+      'account_id': 'acc-1',
+      'to_account_id': null,
+      'note': '退款',
+      'occurred_at': occurred.millisecondsSinceEpoch,
+      'settled_at': settled.millisecondsSinceEpoch,
+      'refund_of': 'entry-origin',
+    });
+    await raw.insert('recurring_rules', <String, Object?>{
+      'id': 'rule-date',
+      'book_id': 'default',
+      'type': 'expense',
+      'amount': 30.0,
+      'category_id': 'cat-a',
+      'account_id': 'acc-1',
+      'to_account_id': null,
+      'note': '房租',
+      'frequency': 'monthly',
+      'start_date': DateTime(2026, 1, 31, 9, 5).millisecondsSinceEpoch,
+      'next_run_date': DateTime(2026, 2, 28, 9, 5).millisecondsSinceEpoch,
+      'active': 1,
+      'sort_order': 0,
+    });
+    await raw.execute('PRAGMA user_version = 19');
+    await raw.close();
+
+    final app = await AppDatabase.open(factory: databaseFactoryFfi, path: path);
+    final repo = SqliteLedgerRepository(app);
+    // 旧行按迁移当时的设备本地时区解释一次，之后不再随时区漂移。
+    final entry = (await repo.loadEntries()).single;
+    expect(entry.occurredAt, occurred);
+    expect(entry.settledAt, DateTime(2026, 3, 12));
+    final rule = (await repo.loadRecurringRules()).single;
+    expect(rule.startDate, DateTime(2026, 1, 31));
+    expect(rule.nextRunDate, DateTime(2026, 2, 28));
+
+    // 落库形态是日历日键 + 当日秒偏移，而不是 epoch 毫秒。
+    final entryRow = (await app.db.query('entries')).single;
+    expect(entryRow['occurred_date'], '2026-03-10');
+    expect(entryRow['occurred_time'], 23 * 3600 + 30 * 60 + 15);
+    expect(entryRow['settled_date'], '2026-03-12');
+    expect(entryRow.containsKey('occurred_at'), isFalse);
+    final ruleRow = (await app.db.query('recurring_rules')).single;
+    expect(ruleRow['start_date'], '2026-01-31');
+    expect(ruleRow['next_run_date'], '2026-02-28');
+    await app.close();
+  });
+
+  for (final forkV20 in [true, false]) {
+    test(
+      'upgrade ${forkV20 ? "fork v20" : "upstream v21"} preserves amounts and card families',
+      () async {
+        final path = '${tempDir.path}/compat-$forkV20.db';
+        final raw = await databaseFactoryFfi.openDatabase(path);
+        for (final statement in _schemaV1) {
+          await raw.execute(statement);
+        }
+        await _seedV1Data(raw);
+        final start = forkV20 ? 20 : 21;
+        for (var version = 2; version <= (forkV20 ? 19 : 21); version++) {
+          await AppDatabase.migrations[version]!(raw);
+        }
+        if (forkV20) {
+          await raw.execute(
+            'ALTER TABLE accounts ADD COLUMN card_family_id TEXT',
+          );
+          await raw.update('accounts', {
+            'card_family_id': 'family-1',
+            'initial_balance': 21.34,
+          });
+        } else {
+          await raw.execute('ALTER TABLE accounts DROP COLUMN card_family_id');
+        }
+        await raw.execute('PRAGMA user_version = $start');
+        await raw.close();
+        final app = await AppDatabase.open(
+          factory: databaseFactoryFfi,
+          path: path,
+        );
+        addTearDown(app.close);
+        final account = (await app.db.query('accounts')).single;
+        expect(account.containsKey('card_family_id'), isTrue);
+        expect(account['card_family_id'], forkV20 ? 'family-1' : null);
+        expect(account['initial_balance'], forkV20 ? 2134 : 10000);
+        final entry = (await app.db.query('entries')).first;
+        expect(entry['occurred_date'], '2026-01-10');
+        expect(entry['amount'], isA<int>());
+      },
+    );
+  }
+
+  test('v20 → v21：REAL 主单位金额迁移为 INTEGER minor unit', () async {
+    final path = '${tempDir.path}/v20_minor_units.db';
+    final raw = await databaseFactoryFfi.openDatabase(path);
+    for (final statement in _schemaV1) {
+      await raw.execute(statement);
+    }
+    for (var version = 2; version <= 20; version++) {
+      await AppDatabase.migrations[version]!(raw);
+    }
+    for (final (id, name, currency) in <(String, String, String)>[
+      ('default', '人民币账本', 'CNY'),
+      ('book_jpy', '日元账本', 'JPY'),
+      ('book_kwd', '第纳尔账本', 'KWD'),
+    ]) {
+      await raw.insert('ledger_books', <String, Object?>{
+        'id': id,
+        'name': name,
+        'created_at': 1,
+        'is_default': id == 'default' ? 1 : 0,
+        'base_currency_code': currency,
+        'currency_setup_status': 'confirmed',
+        'sort_order': 0,
+      });
+    }
+    for (final (id, bookId, currency, initial)
+        in <(String, String, String, double)>[
+          ('acc_cny', 'default', 'CNY', 123.45),
+          ('acc_usd', 'default', 'USD', 10),
+          ('acc_jpy', 'book_jpy', 'JPY', 1000),
+          ('acc_kwd', 'book_kwd', 'KWD', 1.234),
+        ]) {
+      await raw.insert('accounts', <String, Object?>{
+        'id': id,
+        'book_id': bookId,
+        'name': id,
+        'type': 'cash',
+        'group_id': null,
+        'initial_balance': initial,
+        'currency_code': currency,
+        'icon_code': 'wallet',
+        'note': '',
+        'include_in_assets': 1,
+        'hidden': 0,
+        'card_last4': '',
+        'card_number': '',
+        'card_last4_follows': 1,
+        'credit_limit': id == 'acc_cny' ? 8000.5 : null,
+        'sort_order': 0,
+        'statement_day': null,
+        'due_day': null,
+      });
+    }
+    await raw.insert('entries', <String, Object?>{
+      'id': 'e_cny',
+      'book_id': 'default',
+      'type': 'expense',
+      'amount': 25.5,
+      'currency_code': 'CNY',
+      'account_amount': 25.5,
+      'to_account_amount': null,
+      'base_amount': 25.5,
+      'conversion_source': 'identity',
+      'category_id': 'cat',
+      'account_id': 'acc_cny',
+      'to_account_id': null,
+      'note': '',
+      'occurred_date': '2026-01-01',
+      'occurred_time': 0,
+      'tag_ids': null,
+      'fee': 0.0,
+      'reimbursable': 0,
+      'excluded_from_budget': 0,
+      'refunded_amount': 5.25,
+      'refund_of': null,
+      'settled_date': null,
+    });
+    await raw.insert('entries', <String, Object?>{
+      'id': 'e_usd',
+      'book_id': 'default',
+      'type': 'expense',
+      'amount': 10.0,
+      'currency_code': 'USD',
+      'account_amount': 10.0,
+      'to_account_amount': null,
+      'base_amount': 72.0,
+      'conversion_source': 'rateTable',
+      'category_id': 'cat',
+      'account_id': 'acc_usd',
+      'to_account_id': null,
+      'note': '',
+      'occurred_date': '2026-01-02',
+      'occurred_time': 0,
+      'tag_ids': null,
+      'fee': 0.0,
+      'reimbursable': 0,
+      'excluded_from_budget': 0,
+      'refunded_amount': 0.0,
+      'refund_of': null,
+      'settled_date': null,
+    });
+    await raw.insert('recurring_rules', <String, Object?>{
+      'id': 'rule_jpy',
+      'book_id': 'book_jpy',
+      'type': 'expense',
+      'amount': 3000.0,
+      'currency_code': 'JPY',
+      'account_amount': 3000.0,
+      'to_account_amount': null,
+      'base_amount': 3000.0,
+      'rate_policy': 'fixedAmounts',
+      'category_id': 'cat',
+      'account_id': 'acc_jpy',
+      'to_account_id': null,
+      'note': '',
+      'frequency': 'monthly',
+      'start_date': '2026-01-01',
+      'next_run_date': '2026-02-01',
+      'active': 1,
+      'sort_order': 0,
+    });
+    await raw.insert('monthly_budgets', <String, Object?>{
+      'scope_key': 'default:default',
+      'amount': 3000.0,
+    });
+    await raw.insert('category_budgets', <String, Object?>{
+      'scope_key': 'book_jpy:default:cat',
+      'amount': 5000.0,
+    });
+    await raw.insert('daily_budgets', <String, Object?>{
+      'scope_key': 'book_kwd',
+      'amount': 1.5,
+    });
+    await raw.execute('PRAGMA user_version = 20');
+    await raw.close();
+
+    final app = await AppDatabase.open(factory: databaseFactoryFfi, path: path);
+    final repo = SqliteLedgerRepository(app);
+    final entries = await repo.loadEntries();
+    final cny = entries.singleWhere((entry) => entry.id == 'e_cny');
+    expect(cny.amount, 2550);
+    expect(cny.accountAmount, 2550);
+    expect(cny.baseAmount, 2550);
+    expect(cny.refundedBaseAmount, 525);
+    final usd = entries.singleWhere((entry) => entry.id == 'e_usd');
+    expect(usd.amount, 1000);
+    expect(usd.accountAmount, 1000);
+    expect(usd.baseAmount, 7200);
+
+    final accounts = await repo.loadAccounts();
+    expect(
+      accounts.singleWhere((account) => account.id == 'acc_cny').initialBalance,
+      12345,
+    );
+    expect(
+      accounts.singleWhere((account) => account.id == 'acc_cny').creditLimit,
+      800050,
+    );
+    expect(
+      accounts.singleWhere((account) => account.id == 'acc_jpy').initialBalance,
+      1000,
+    );
+    expect(
+      accounts.singleWhere((account) => account.id == 'acc_kwd').initialBalance,
+      1234,
+    );
+
+    final rule = (await repo.loadRecurringRules()).single;
+    expect(rule.amount, 3000);
+    expect(rule.accountAmount, 3000);
+    expect(rule.baseAmount, 3000);
+
+    expect(await repo.loadMonthlyBudgets(), <String, int>{
+      'default:default': 300000,
+    });
+    expect(await repo.loadCategoryBudgets(), <String, int>{
+      'book_jpy:default:cat': 5000,
+    });
+    expect(await repo.loadDailyBudgets(), <String, int>{'book_kwd': 1500});
+
+    // 列声明类型已是 INTEGER，不再是 REAL。
+    for (final (table, column) in const <(String, String)>[
+      ('entries', 'amount'),
+      ('entries', 'base_amount'),
+      ('accounts', 'initial_balance'),
+      ('recurring_rules', 'amount'),
+      ('monthly_budgets', 'amount'),
+    ]) {
+      final info = await app.db.rawQuery('PRAGMA table_info($table)');
+      final type = info.firstWhere((row) => row['name'] == column)['type'];
+      expect(type, 'INTEGER', reason: '$table.$column');
     }
     await app.close();
   });
@@ -529,4 +865,177 @@ Future<Map<String, Object?>> _describeSchema(Database db) async {
       .map((row) => row['name'] as String)
       .toList();
   return description;
+}
+
+/// 迁移读取守卫：对 entries/accounts/recurring_rules 的无 `columns` 查询
+/// （即 `SELECT *`）直接失败。Android 上 `SELECT *` 会把 `note` 等大文本塞进
+/// 2MB 的 CursorWindow；ffi 没有窗口语义，只能靠这个守卫兜住回归（Issue 134）。
+class _NoSelectAllDatabase implements Database {
+  _NoSelectAllDatabase(this._inner);
+
+  final Database _inner;
+
+  static const Set<String> _userTextTables = <String>{
+    'entries',
+    'accounts',
+    'recurring_rules',
+  };
+
+  @override
+  Future<List<Map<String, Object?>>> query(
+    String table, {
+    bool? distinct,
+    List<String>? columns,
+    String? where,
+    List<Object?>? whereArgs,
+    String? groupBy,
+    String? having,
+    String? orderBy,
+    int? limit,
+    int? offset,
+  }) {
+    if (_userTextTables.contains(table) && columns == null) {
+      throw StateError('迁移不得对 $table 执行 SELECT *（Issue 134）');
+    }
+    return _inner.query(
+      table,
+      distinct: distinct,
+      columns: columns,
+      where: where,
+      whereArgs: whereArgs,
+      groupBy: groupBy,
+      having: having,
+      orderBy: orderBy,
+      limit: limit,
+      offset: offset,
+    );
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) => _inner.rawQuery(sql, arguments);
+
+  @override
+  Future<QueryCursor> rawQueryCursor(
+    String sql,
+    List<Object?>? arguments, {
+    int? bufferSize,
+  }) => _inner.rawQueryCursor(sql, arguments, bufferSize: bufferSize);
+
+  @override
+  Future<QueryCursor> queryCursor(
+    String table, {
+    bool? distinct,
+    List<String>? columns,
+    String? where,
+    List<Object?>? whereArgs,
+    String? groupBy,
+    String? having,
+    String? orderBy,
+    int? limit,
+    int? offset,
+    int? bufferSize,
+  }) => _inner.queryCursor(
+    table,
+    distinct: distinct,
+    columns: columns,
+    where: where,
+    whereArgs: whereArgs,
+    groupBy: groupBy,
+    having: having,
+    orderBy: orderBy,
+    limit: limit,
+    offset: offset,
+    bufferSize: bufferSize,
+  );
+
+  @override
+  Future<void> execute(String sql, [List<Object?>? arguments]) =>
+      _inner.execute(sql, arguments);
+
+  @override
+  Future<int> rawInsert(String sql, [List<Object?>? arguments]) =>
+      _inner.rawInsert(sql, arguments);
+
+  @override
+  Future<int> rawUpdate(String sql, [List<Object?>? arguments]) =>
+      _inner.rawUpdate(sql, arguments);
+
+  @override
+  Future<int> update(
+    String table,
+    Map<String, Object?> values, {
+    String? where,
+    List<Object?>? whereArgs,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) => _inner.update(
+    table,
+    values,
+    where: where,
+    whereArgs: whereArgs,
+    conflictAlgorithm: conflictAlgorithm,
+  );
+
+  @override
+  Future<int> rawDelete(String sql, [List<Object?>? arguments]) =>
+      _inner.rawDelete(sql, arguments);
+
+  @override
+  Future<int> delete(String table, {String? where, List<Object?>? whereArgs}) =>
+      _inner.delete(table, where: where, whereArgs: whereArgs);
+
+  @override
+  Future<int> insert(
+    String table,
+    Map<String, Object?> values, {
+    String? nullColumnHack,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) => _inner.insert(
+    table,
+    values,
+    nullColumnHack: nullColumnHack,
+    conflictAlgorithm: conflictAlgorithm,
+  );
+
+  @override
+  Batch batch() => _inner.batch();
+
+  @override
+  Database get database => _inner.database;
+
+  @override
+  String get path => _inner.path;
+
+  @override
+  bool get isOpen => _inner.isOpen;
+
+  @override
+  Future<void> close() => _inner.close();
+
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(Transaction txn) action, {
+    bool? exclusive,
+  }) => _inner.transaction(action, exclusive: exclusive);
+
+  @override
+  Future<T> readTransaction<T>(Future<T> Function(Transaction txn) action) =>
+      _inner.readTransaction(action);
+
+  // 接口完整性需要转发这两个测试专用方法；实际不会被迁移调用。
+  @override
+  Future<T> devInvokeMethod<T>(String method, [Object? arguments]) =>
+      // ignore: deprecated_member_use
+      _inner.devInvokeMethod<T>(method, arguments);
+
+  @override
+  Future<T> devInvokeSqlMethod<T>(
+    String method,
+    String sql, [
+    List<Object?>? arguments,
+  ]) =>
+      // ignore: deprecated_member_use
+      _inner.devInvokeSqlMethod<T>(method, sql, arguments);
 }

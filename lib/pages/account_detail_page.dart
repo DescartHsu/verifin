@@ -19,14 +19,19 @@ import '../app/haptics.dart';
 import '../app/icon_catalog.dart';
 import '../app/ledger_math.dart';
 import '../app/models.dart';
+import '../app/text_preview.dart';
+import '../app/money.dart';
 import '../app/series_math.dart';
 import '../app/veri_fin_scope.dart';
 import '../l10n/app_localizations.dart';
 import 'card_currencies_page.dart';
-import 'credit_repayment_page.dart';
+import 'account_report_page.dart';
+import 'credit_repayment_sheet.dart';
 import 'entry_detail_page.dart';
 import 'sheets.dart';
 import 'transactions_pages.dart';
+
+export 'account_report_page.dart';
 
 const double assetCoverAspectRatio = 1200 / 760;
 
@@ -228,7 +233,9 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                         height: 148,
                         child: InteractiveTrendChart(
                           color: veriSemantic(context, veriBlue),
-                          values: balanceTrendValues,
+                          values: balanceTrendValues
+                              .map((value) => value.toDouble())
+                              .toList(growable: false),
                           xLabels: _monthlyTrend
                               ? yearMonthAxisLabels()
                               : monthAxisLabels(DateTime.now()),
@@ -421,7 +428,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                         title: AppLocalizations.of(context).commonNote,
                         trailing: currentAccount.note.isEmpty
                             ? AppLocalizations.of(context).commonNoneShort
-                            : currentAccount.note,
+                            : notePreview(currentAccount.note),
                         trailingIcon: Icons.chevron_right,
                         onTap: () => _editAccountNote(currentAccount),
                       ),
@@ -603,8 +610,8 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     );
   }
 
-  Future<void> _editBalance(Account account, double balance) async {
-    final amount = await showNumberPadSheet(
+  Future<void> _editBalance(Account account, int balance) async {
+    final amount = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).balanceAdjustTooltip,
       initialAmount: balance,
@@ -616,11 +623,13 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       return;
     }
     var recordEntry = true;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showVeriDialog<bool>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(AppLocalizations.of(context).balanceEditConfirmTitle),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => VeriDialog(
+          title: AppLocalizations.of(context).balanceEditConfirmTitle,
+          icon: Icons.tune_rounded,
+          tone: VeriDialogTone.warning,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -656,14 +665,15 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
               ),
             ],
           ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(AppLocalizations.of(context).commonCancel),
+          actions: <VeriDialogAction>[
+            VeriDialogAction(
+              label: AppLocalizations.of(context).commonCancel,
+              onPressed: (context) => Navigator.of(context).pop(false),
             ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(AppLocalizations.of(context).commonConfirm),
+            VeriDialogAction(
+              label: AppLocalizations.of(context).commonConfirm,
+              kind: VeriDialogActionKind.primary,
+              onPressed: (context) => Navigator.of(context).pop(true),
             ),
           ],
         ),
@@ -697,6 +707,19 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       }
     } else {
       controller.rebaseAccountBalance(account, amount);
+      // 余额命令改的是 Controller 的 initialBalance；草稿必须同步，
+      // 否则后续任意自动保存（图标/开关/备注）会带着旧余额把校正覆盖掉。
+      final updated = controller.accounts.firstWhere(
+        (item) => item.id == account.id,
+        orElse: () => account,
+      );
+      if (mounted) {
+        setState(() {
+          _draftAccount = _draftAccount.copyWith(
+            initialBalance: updated.initialBalance,
+          );
+        });
+      }
       VeriHaptics.commit();
     }
   }
@@ -705,7 +728,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     BuildContext context,
     Account account,
   ) async {
-    final amount = await showNumberPadSheet(
+    final amount = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).quickEntry,
       currencyCode: account.currencyCode,
@@ -782,14 +805,39 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     );
     if (selected != null && mounted) {
       _apply(
-        () =>
-            _draftAccount = accountDraft.copyWith(currencyCode: selected.code),
+        () => _draftAccount = _reinterpretAccountCurrency(
+          accountDraft,
+          selected.code,
+        ),
       );
     }
   }
 
+  /// 账户币种切换时保持主单位数值不变（CNY 100.00 → JPY 100）：把草稿里的
+  /// 初始余额 / 信用额度按新币种 minor unit 精度重算。
+  ///
+  /// 有非零余额或额度的已落库账户会被 controller 锁定、走不到这里；实际受影响的是
+  /// 「刚在草稿里填了信用额度、还没自动保存」就切换币种的场景。
+  Account _reinterpretAccountCurrency(Account account, String toCode) {
+    final fromCode = account.currencyCode;
+    if (fromCode == toCode) {
+      return account;
+    }
+    int reinterpret(int amount) => proratedMinorUnits(
+      amount,
+      currencyMinorFactor(toCode),
+      currencyMinorFactor(fromCode),
+    );
+    final limit = account.creditLimit;
+    return account.copyWith(
+      currencyCode: toCode,
+      initialBalance: reinterpret(account.initialBalance),
+      creditLimit: limit == null ? null : reinterpret(limit),
+    );
+  }
+
   Future<void> _editAccountName(Account account) async {
-    final name = await showTextInputDialog(
+    final name = await showVeriTextInputDialog(
       context: context,
       title: AppLocalizations.of(context).accountNameEditTitle,
       label: AppLocalizations.of(context).accountNameLabel,
@@ -807,7 +855,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   }
 
   Future<void> _editCard(Account account) async {
-    final result = await showCardNumberDialog(
+    final result = await showVeriCardNumberDialog(
       context: context,
       initialNumber: account.cardNumber,
       initialLast4: account.cardLast4,
@@ -840,16 +888,12 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   }
 
   void _startRepayment(Account account) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (context) => CreditRepaymentPage(account: account),
-      ),
-    );
+    unawaited(showCreditRepaymentSheet(context: context, account: account));
   }
 
   /// 设置信用额度；输入 0 视为清除额度（不再展示可用额度）。
   Future<void> _editCreditLimit(Account account) async {
-    final amount = await showNumberPadSheet(
+    final amount = await showAmountPadSheet(
       context,
       title: AppLocalizations.of(context).creditLimitEditTitle,
       initialAmount: account.creditLimit,
@@ -914,12 +958,13 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   }
 
   Future<void> _editAccountNote(Account account) async {
-    final note = await showTextInputDialog(
+    final note = await showVeriTextInputDialog(
       context: context,
       title: AppLocalizations.of(context).accountNoteEditTitle,
       label: AppLocalizations.of(context).commonNote,
       initialValue: account.note,
       allowEmpty: true,
+      maxLength: kMaxNoteLength,
     );
     if (note != null && mounted) {
       _apply(() => _draftAccount = account.copyWith(note: note));
@@ -929,14 +974,17 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   Future<void> _pickAccountGroup(Account account) async {
     final controller = VeriFinScope.of(context);
     final groups = controller.accountGroups;
-    final values = <String>['ungrouped', ...groups.map((group) => group.id)];
+    final values = <String>[
+      ungroupedAccountGroupId,
+      ...groups.map((group) => group.id),
+    ];
     final selected = await showOptionSheet<String>(
       context: context,
       title: AppLocalizations.of(context).accountGroupPickerTitle,
       values: values,
-      selected: account.groupId ?? 'ungrouped',
+      selected: account.groupId ?? ungroupedAccountGroupId,
       labelOf: (value) {
-        if (value == 'ungrouped') {
+        if (value == ungroupedAccountGroupId) {
           return AppLocalizations.of(context).assetsUngrouped;
         }
         return groups.firstWhere((group) => group.id == value).name;
@@ -950,7 +998,14 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   Future<bool> _save() async {
     final controller = VeriFinScope.of(context);
     final account = _draftAccount;
+    // initialBalance 只由「调整余额」命令维护；普通字段自动保存若携带草稿里的
+    // 旧值，会把刚完成的校正覆盖回去。这里始终以已落库账户为准。
+    final persisted = controller.accounts.firstWhere(
+      (item) => item.id == account.id,
+      orElse: () => account,
+    );
     final normalized = account.copyWith(
+      initialBalance: persisted.initialBalance,
       cardLast4: account.type.supportsCardLast4 ? account.cardLast4 : '',
       cardNumber: account.type.supportsCardLast4 ? account.cardNumber : '',
       clearCreditLimit: !account.type.supportsCredit,
@@ -993,171 +1048,6 @@ class _MiniSegmentedToggle extends StatelessWidget {
       compact: true,
       labelOf: (selected) => selected ? rightLabel : leftLabel,
       onChanged: onChanged,
-    );
-  }
-}
-
-class AccountReportPage extends StatelessWidget {
-  const AccountReportPage({super.key, required this.account});
-
-  final Account account;
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = VeriFinScope.of(context);
-    final currentAccount = controller.accounts.firstWhere(
-      (item) => item.id == account.id,
-      orElse: () => account,
-    );
-    final entries = controller.entries
-        .where((entry) => entryTouchesAccount(entry, currentAccount.id))
-        .toList();
-    final expense = sumByType(entries, EntryType.expense);
-    final income = sumByType(entries, EntryType.income);
-    final balance = controller.accountBalance(currentAccount);
-    final reportBalanceValues = accountBalanceSeries(currentAccount, entries);
-
-    return Scaffold(
-      body: SafeArea(
-        child: VeriPage(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
-            children: <Widget>[
-              VeriHeader(
-                title: AppLocalizations.of(context).accountReportTitle,
-                subtitle: currentAccount.name,
-                showBack: true,
-              ),
-              const SizedBox(height: 10),
-              VeriCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 16,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    SummaryMetric(
-                      label: AppLocalizations.of(context).currentBalance,
-                      value: formatUserMoney(
-                        balance,
-                        currentAccount.currencyCode,
-                      ),
-                      color: balance < 0
-                          ? veriSemantic(context, veriExpense)
-                          : Theme.of(context).colorScheme.primary,
-                    ),
-                    SummaryMetric(
-                      label: AppLocalizations.of(context).entryTypeIncome,
-                      value: formatUserMoney(
-                        income,
-                        controller.activeBook.baseCurrencyCode,
-                      ),
-                      color: veriSemantic(context, veriIncome),
-                    ),
-                    SummaryMetric(
-                      label: AppLocalizations.of(context).entryTypeExpense,
-                      value: formatSignedUserMoney(
-                        -expense,
-                        controller.activeBook.baseCurrencyCode,
-                      ),
-                      color: isZeroAmount(expense)
-                          ? Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.48)
-                          : veriSemantic(context, veriExpense),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              VeriCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    SectionTitle(
-                      title: AppLocalizations.of(context).balanceTrend,
-                      trailing: AppLocalizations.of(context).thisMonth,
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      height: 156,
-                      child: InteractiveTrendChart(
-                        color: Theme.of(context).colorScheme.primary,
-                        values: reportBalanceValues,
-                        xLabels: monthAxisLabels(DateTime.now()),
-                        yLabels: balanceAxisLabels(
-                          reportBalanceValues,
-                          AppLocalizations.of(context),
-                          currencyCode: currentAccount.currencyCode,
-                        ),
-                        labelColor: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.50),
-                        tooltipOf: (index) => ChartTooltip(
-                          title: AppLocalizations.of(context).dateMonthDay(
-                            DateTime(
-                              DateTime.now().year,
-                              DateTime.now().month,
-                              index + 1,
-                            ),
-                          ),
-                          lines: <ChartTooltipLine>[
-                            ChartTooltipLine(
-                              text: AppLocalizations.of(context).balanceAmount(
-                                formatUserMoney(
-                                  reportBalanceValues[index],
-                                  currentAccount.currencyCode,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              VeriCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    SectionTitle(
-                      title: AppLocalizations.of(context).panelRecentLabel,
-                      trailing: null,
-                    ),
-                    const SizedBox(height: 6),
-                    if (entries.isEmpty)
-                      EmptyState(
-                        icon: Icons.receipt_long_outlined,
-                        title: AppLocalizations.of(context).noEntriesTitle,
-                        description: AppLocalizations.of(
-                          context,
-                        ).accountNoEntriesDesc,
-                      )
-                    else
-                      ...entries
-                          .where((e) => e.type != EntryType.refund)
-                          .take(6)
-                          .map(
-                            (entry) => TransactionTile(
-                              entry,
-                              accounts: controller.accounts,
-                              categories: controller.categories,
-                              tags: controller.tags,
-                              showDate: true,
-                              baseCurrencyCode:
-                                  controller.activeBook.baseCurrencyCode,
-                              onTap: () => openEntryDetail(context, entry),
-                            ),
-                          ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -1228,7 +1118,7 @@ class _CreditSummaryCard extends StatelessWidget {
   });
 
   final Account account;
-  final double balance;
+  final int balance;
   final List<LedgerEntry> entries;
 
   @override
@@ -1303,10 +1193,11 @@ class _CreditSummaryCard extends StatelessWidget {
             _CreditStat(
               label: l10n.currentBillLabel,
               value: formatUserMoney(
-                billingCycleExpense(
+                billingCycleExpenseInAccountCurrency(
                   entries,
                   account.id,
                   currentBillingCycle(statementDay, DateTime.now()),
+                  account.currencyCode,
                 ),
                 account.currencyCode,
               ),
