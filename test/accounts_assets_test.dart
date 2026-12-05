@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:verifin/app/app_theme.dart';
 import 'package:verifin/app/chart_painters.dart';
@@ -301,6 +302,74 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.accountBalance(account), -50000);
+  });
+
+  testWidgets('Windows 调整余额支持主键盘和小键盘，并保留二次确认', (tester) async {
+    final c = await makeController();
+    final account = Account(
+      id: 'keyboard-balance',
+      bookId: c.activeBook.id,
+      name: '现金',
+      type: AccountType.cash,
+      groupId: null,
+      initialBalance: 4275,
+      iconCode: 'wallet',
+      note: '',
+      includeInAssets: true,
+      hidden: false,
+      currencyCode: 'CNY',
+    );
+    expect(await c.addAccountDraft(account), isTrue);
+    await tester.binding.setSurfaceSize(const Size(460, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      VeriFinScope(
+        controller: c,
+        child: zhMaterialApp(home: AccountDetailPage(account: account)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key, platform: 'windows');
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byTooltip('调整余额'));
+    await tester.pumpAndSettle();
+    await press(LogicalKeyboardKey.digit9);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('number_pad_display'))).data,
+      '9',
+    );
+    await press(LogicalKeyboardKey.delete);
+    expect(find.text('请输入金额'), findsOneWidget);
+    await press(LogicalKeyboardKey.escape);
+    expect(find.byKey(const Key('number_pad_display')), findsNothing);
+    expect(c.accountBalance(account), 4275);
+
+    await tester.tap(find.byTooltip('调整余额'));
+    await tester.pumpAndSettle();
+    await press(LogicalKeyboardKey.minus);
+    await press(LogicalKeyboardKey.enter);
+    expect(find.byKey(const Key('number_pad_display')), findsOneWidget);
+    await press(LogicalKeyboardKey.digit3);
+    await press(LogicalKeyboardKey.numpadDecimal);
+    await press(LogicalKeyboardKey.numpad9);
+    await press(LogicalKeyboardKey.backspace);
+    await press(LogicalKeyboardKey.numpad5);
+    // Windows sends VK_RETURN for both Enter keys, with an extended scan code
+    // for the numeric keypad.
+    await tester.sendKeyEvent(
+      LogicalKeyboardKey.enter,
+      platform: 'windows',
+      physicalKey: PhysicalKeyboardKey.numpadEnter,
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('负余额'), findsOneWidget);
+    expect(c.accountBalance(account), 4275);
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(c.accountBalance(account), -350);
   });
 
   testWidgets('余额调整后再改账户字段不会被自动保存回写旧余额', (tester) async {

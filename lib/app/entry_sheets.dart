@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_theme.dart';
 import 'calc_expression.dart';
@@ -57,6 +58,8 @@ class _NumberPadSheetState extends State<NumberPadSheet> {
     widget.maxFractionDigits,
   );
 
+  bool _editingStarted = false;
+
   /// 初始输入串：空值与 0 都从空输入开始，不再把 `0` 预填成值。
   ///
   /// 预填的 `0` 会被当成已输入内容——按数字要顶掉它、按运算符要接在它后面，
@@ -78,7 +81,13 @@ class _NumberPadSheetState extends State<NumberPadSheet> {
   bool get _hasOperator => amountExpressionHasOperator(_input);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Focus(
+    autofocus: true,
+    onKeyEvent: _onHardwareKey,
+    child: _buildPad(context),
+  );
+
+  Widget _buildPad(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
     final bottomInset = math.max(
       mediaQuery.padding.bottom,
@@ -402,7 +411,67 @@ class _NumberPadSheetState extends State<NumberPadSheet> {
     return -1;
   }
 
-  void _handleKey(String value) {
+  // NumPad events can arrive without a printable character, especially on Windows.
+  static final _hardwareKeys = {
+    LogicalKeyboardKey.enter: 'OK',
+    LogicalKeyboardKey.numpadEnter: 'OK',
+    LogicalKeyboardKey.backspace: '⌫',
+    LogicalKeyboardKey.delete: 'C',
+    LogicalKeyboardKey.numpadAdd: '+',
+    LogicalKeyboardKey.numpadSubtract: '-',
+    LogicalKeyboardKey.numpadMultiply: '×',
+    LogicalKeyboardKey.numpadDivide: '÷',
+    LogicalKeyboardKey.numpadDecimal: '.',
+    LogicalKeyboardKey.numpadComma: '.',
+    LogicalKeyboardKey.numpad0: '0',
+    LogicalKeyboardKey.numpad1: '1',
+    LogicalKeyboardKey.numpad2: '2',
+    LogicalKeyboardKey.numpad3: '3',
+    LogicalKeyboardKey.numpad4: '4',
+    LogicalKeyboardKey.numpad5: '5',
+    LogicalKeyboardKey.numpad6: '6',
+    LogicalKeyboardKey.numpad7: '7',
+    LogicalKeyboardKey.numpad8: '8',
+    LogicalKeyboardKey.numpad9: '9',
+  };
+
+  KeyEventResult _onHardwareKey(FocusNode node, KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (event is KeyUpEvent ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (event is KeyDownEvent) Navigator.of(context).pop();
+      return KeyEventResult.handled;
+    }
+    final character = event.character ?? event.logicalKey.keyLabel;
+    final value =
+        _hardwareKeys[event.logicalKey] ??
+        switch (character) {
+          '*' => '×',
+          '/' => '÷',
+          _ when character.length == 1 && '0123456789.+-'.contains(character) =>
+            character,
+          _ => null,
+        };
+    if (value == null) {
+      return KeyEventResult.ignored;
+    }
+    if ((value == 'OK' && (!_canSubmit || event is KeyRepeatEvent)) ||
+        (value == '.' && widget.maxFractionDigits == 0)) {
+      return KeyEventResult.handled;
+    }
+    final startsAmount =
+        '0123456789.'.contains(value) || (value == '-' && widget.allowNegative);
+    _handleKey(value, replaceInitial: !_editingStarted && startsAmount);
+    return KeyEventResult.handled;
+  }
+
+  void _handleKey(String value, {bool replaceInitial = false}) {
     // 数字键与确认键分两档：确认是一次明确提交，按重一档给反馈。
     if (value == 'OK') {
       VeriHaptics.commit();
@@ -418,6 +487,8 @@ class _NumberPadSheetState extends State<NumberPadSheet> {
     }
 
     setState(() {
+      _editingStarted = true;
+      if (replaceInitial) _input = '';
       if (value == 'C') {
         _input = '';
         return;
